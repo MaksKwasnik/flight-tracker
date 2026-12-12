@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Flight Tracker</title>
+<p id="message">Opening Flight Tracker…</p>
+<script>
+  const tracker = new URL('/flighttracker/', window.location.href);
+  tracker.protocol = 'http:';
+  tracker.port = '8765';
+  window.location.replace(tracker);
+</script>
+</html>

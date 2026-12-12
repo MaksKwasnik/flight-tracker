@@ -1,0 +1,159 @@
+import json
+import sqlite3
+import unittest
+import threading
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+from contextlib import closing
+
+from server import enrich, init, record_feed, stats
+import server
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+
+class SightingsTest(unittest.TestCase):
+    def test_photo_without_angle_metadata_is_not_discarded(self):
+        photo = {"thumbnail": {"src": "https://t.plnspttrs.net/example.jpg"},
+                 "link": "https://www.planespotters.net/photo/123/example", "photographer": "Example"}
+        with TemporaryDirectory() as temp, patch.object(server, "STATE", Path(temp)):
+            init()
+            with patch("server.provider", return_value={"photos": [photo]}), patch("server.commons_photo") as commons:
+                result = server.photo_lookup("abcdef", "G-TEST", portrait=True)
+                self.assertEqual(result["thumbnail"], photo["thumbnail"]["src"])
+                commons.assert_not_called()
+            with patch("server.provider", return_value=None), patch("server.commons_photo", return_value=None):
+                self.assertEqual(server.photo_lookup("abcdef", "G-TEST", portrait=True), result)
+
+    def test_photo_still_prefers_explicit_portrait_and_rejects_untrusted_hosts(self):
+        photos = [{"thumbnail": {"src": url}, "link": "https://www.planespotters.net/photo/123/example",
+                   "photographer": "Example", "caption": caption} for url, caption in [
+                       ("https://t.plnspttrs.net/general.jpg", ""),
+                       ("https://untrusted.example/side.jpg", "Side-on"),
+                       ("https://t.plnspttrs.net/side.jpg", "Side-on")]]
+        with TemporaryDirectory() as temp, patch.object(server, "STATE", Path(temp)):
+            init()
+            with patch("server.provider", return_value={"photos": photos}):
+                self.assertTrue(server.photo_lookup("abcdef", "G-TEST", portrait=True)["thumbnail"].endswith("/side.jpg"))
+
+    def test_portrait_selection_uses_explicit_view_metadata(self):
+        self.assertTrue(server.aircraft_portrait("G-EUUA, side-on during approach"))
+        self.assertTrue(server.aircraft_portrait("Head-on view of the aircraft"))
+        self.assertFalse(server.aircraft_portrait("G-EUUA at Heathrow Terminal 5"))
+        self.assertFalse(server.aircraft_portrait("Parked in front of Terminal 5"))
+
+    def test_type_photo_skips_drawings_and_other_models(self):
+        def image(title):
+            return {"title": title, "imageinfo": [{
+                "mime": "image/jpeg", "thumburl": "https://thumb.wikimedia.org/photo.jpg",
+                "descriptionurl": "https://commons.wikimedia.org/wiki/File:Aircraft.jpg",
+                "extmetadata": {"Artist": {"value": "Photographer"},
+                                "LicenseShortName": {"value": "CC BY 4.0"},
+                                "Categories": {"value": "Right side views of aircraft"}},
+            }]}
+        with patch("server.provider", return_value={"query": {"pages": {
+            "1": image("File:Cessna 182.jpg"),
+            "2": image("File:Cessna 172 line drawing.jpg"),
+            "3": image("File:Cessna 172 in flight.jpg"),
+        }}}):
+            self.assertEqual(server.type_photo("C172", "Cessna 172")["caption"], "Cessna 172 in flight")
+
+    def test_wind_overlay_preserves_grid_coordinates_and_skips_missing_data(self):
+        sample = {"latitude": 1, "longitude": 2,
+                  "current": {"wind_speed_10m": 14, "wind_direction_10m": 220}}
+        with patch("server.provider", return_value=[{}, sample]):
+            points = server.wind_positions({"lat": 55.87, "lon": -4.26})
+            self.assertEqual(server.surface_wind(points), [(55.74, -4.26, 14, 220)])
+
+    def test_wind_grid_follows_map_scale_and_wraps_longitude(self):
+        args = {"lat": 55, "lon": 179.9, "dx": .4, "dy": .2}
+        points = server.wind_positions(args)
+        self.assertEqual(len(points), 25)
+        self.assertEqual(points[12], (55, 179.9))
+        self.assertEqual(points[-1], (55.4, -179.3))
+        with self.assertRaises(ValueError):
+            server.wind_positions(dict(args, dx=float("nan")))
+
+    def test_history_deduplication_and_local_counts(self):
+        with TemporaryDirectory() as temp:
+            original = server.STATE
+            server.STATE = Path(temp)
+            try:
+                init()
+                plane = {"hex": "abcdef", "flight": "FDX01 ", "t": "B763", "r": "N101FD",
+                         "lat": 55.85, "lon": -4.26, "seen_pos": 0}
+                enrich(plane, None)
+                self.assertIn("Cargo", plane["categories"])
+                with closing(sqlite3.connect(server.STATE / "sightings.sqlite")) as db, db:
+                    db.row_factory = sqlite3.Row
+                    record_feed(db, [plane], 300)
+                    record_feed(db, [plane], 320)
+                    self.assertEqual(db.execute("SELECT count(*) FROM traffic").fetchone()[0], 1)
+                    record_feed(db, [plane], 2300)
+                    self.assertEqual(db.execute("SELECT count(*) FROM sightings").fetchone()[0], 2)
+                    counts = stats(db, 2200)
+                    self.assertEqual(counts["today"]["aircraft"], 1)
+                    self.assertEqual(counts["today"]["types"], 1)
+                    self.assertEqual(counts["newToday"], 0)
+                    self.assertEqual(json.loads(json.dumps(counts))["lifetime"]["registrations"], 1)
+            finally:
+                server.STATE = original
+
+
+class DeviceControlsTest(unittest.TestCase):
+    def test_source_links_use_separate_browser_with_window_controls(self):
+        with TemporaryDirectory() as temp, patch.object(server, "STATE", Path(temp)), \
+                patch("server.device_controls_available", return_value=True), patch("server.subprocess.Popen") as launch:
+            server.open_source_link("https://commons.wikimedia.org/wiki/File:Aircraft.jpg")
+            args = launch.call_args.args[0]
+            self.assertIn("--new-window", args)
+            self.assertNotIn("--kiosk", args)
+            self.assertTrue(any("flighttracker-links" in arg for arg in args))
+            self.assertFalse(any("flighttracker-browser" in arg for arg in args))
+            launch.reset_mock()
+            for url in ["file:///etc/passwd", "https://localhost/", "https://untrusted.example/",
+                        "https://open-meteo.com:9999/", "https://name:password@open-meteo.com/"]:
+                with self.assertRaises(ValueError):
+                    server.open_source_link(url)
+            launch.assert_not_called()
+
+    def test_exit_recognises_chromium_process_titles_and_excludes_other_profiles(self):
+        profile = "--user-data-dir=/home/user/.config/flighttracker-browser"
+        for args in [["/usr/lib/chromium/chromium", "--kiosk", profile],
+                     [f"/usr/lib/chromium/chromium --kiosk {profile}", ""]]:
+            self.assertTrue(server.kiosk_browser(args, profile))
+        self.assertFalse(server.kiosk_browser([f"chromium --type=renderer {profile}"], profile))
+        self.assertFalse(server.kiosk_browser(["chromium", profile + "-other"], profile))
+
+    def test_device_actions_require_local_host_and_matching_origin(self):
+        with server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler) as http:
+            thread = threading.Thread(target=http.serve_forever, daemon=True)
+            thread.start()
+            origin = f"http://127.0.0.1:{http.server_port}"
+            try:
+                with patch("server.device_action") as action:
+                    for headers in [{}, {"Origin": "https://another.example"},
+                                    {"Origin": "http://another.example", "Host": "another.example"}]:
+                        request = Request(origin + "/flighttracker/api/device/shutdown", method="POST", headers=headers)
+                        with self.assertRaises(HTTPError) as error:
+                            urlopen(request)
+                        self.assertEqual(error.exception.code, 403)
+                    with patch.object(server.Handler, "local_device_request", return_value=False):
+                        request = Request(origin + "/flighttracker/api/device/shutdown", method="POST", headers={"Origin": origin})
+                        with self.assertRaises(HTTPError) as error:
+                            urlopen(request)
+                        self.assertEqual(error.exception.code, 403)
+                    action.assert_not_called()
+                    for name in ("shutdown", "exit"):
+                        request = Request(origin + f"/flighttracker/api/device/{name}", method="POST", headers={"Origin": origin})
+                        with urlopen(request) as response:
+                            self.assertEqual(json.load(response), {"ok": True})
+                        action.assert_called_with(name)
+            finally:
+                http.shutdown()
+                thread.join()
+
+
+if __name__ == "__main__":
+    unittest.main()

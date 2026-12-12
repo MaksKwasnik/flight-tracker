@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flight Tracker</title>
+  <link rel="stylesheet" href="/javascript/leaflet/leaflet.css">
+  <link rel="stylesheet" href="./tracker.css">
+</head>
+<body>
+  <main>
+    <div class="map-area">
+      <div id="map" aria-label="Live aircraft map"></div>
+      <span id="status" class="visually-hidden" role="status">Connecting to receiver…</span>
+      <div class="map-actions">
+        <div class="map-clock"><strong id="location"></strong><time id="clock"></time></div>
+        <button id="options-button" type="button" aria-label="Options" aria-haspopup="dialog"><span aria-hidden="true">⋯</span></button>
+        <button id="desktop-button" type="button" aria-label="Back to desktop" title="Back to desktop" hidden>×</button>
+      </div>
+      <div id="alert" role="status" hidden></div>
+    </div>
+    <div id="flight-deck" class="flight-deck" hidden>
+      <section id="detail" aria-label="Aircraft details" hidden>
+        <nav id="focus-pages" aria-label="Aircraft in the focus zone" hidden>
+          <button id="focus-prev" type="button" aria-label="Previous aircraft">‹</button>
+          <div id="focus-dots"></div>
+          <button id="focus-next" type="button" aria-label="Next aircraft">›</button>
+        </nav>
+        <div class="aircraft-main">
+          <div class="aircraft-title">
+            <h2 id="plane-name"></h2>
+            <span id="distance" class="distance"></span>
+          </div>
+          <div id="identity" class="identity"></div>
+          <span id="aircraft-kind" class="aircraft-kind"></span>
+          <p id="route-status" class="identity"></p>
+          <div id="route" class="route" hidden>
+            <div class="airport-code"><strong id="origin-code"></strong><span id="origin-city"></span></div>
+            <div class="airport-code"><strong id="destination-code"></strong><span id="destination-city"></span></div>
+            <div class="route-line" aria-label="Estimated flight progress"><span id="route-plane" role="img" aria-label="Aircraft position along route" hidden>✈</span></div>
+            <div class="route-times">
+              <span>Est. departure <strong id="departure-time">—</strong></span>
+              <span>Est. arrival <strong id="arrival-time">—</strong></span>
+            </div>
+          </div>
+        </div>
+        <div class="instruments">
+          <div class="instrument speed">
+            <span class="instrument-label">Ground speed</span>
+            <div class="instrument-reading"><strong id="speed">—</strong> <span id="speed-unit" class="instrument-unit">km/h</span></div>
+            <div class="speed-dial" aria-hidden="true"><span id="speed-needle"></span></div>
+          </div>
+          <div class="instrument altitude">
+            <span class="instrument-label">Altitude</span>
+            <div class="instrument-reading"><strong id="altitude">—</strong> <span id="altitude-unit" class="instrument-unit">m</span></div>
+            <progress id="altitude-scale" max="45000" value="0" aria-hidden="true"></progress>
+            <span id="vertical-rate" class="instrument-unit"></span>
+          </div>
+        </div>
+        <div id="aircraft-media" class="aircraft-media" hidden>
+          <span id="photo-status" class="identity"></span>
+          <a id="photo" target="_blank" rel="noopener" hidden>
+            <img width="112" height="64" alt="Aircraft photo">
+          </a>
+          <img id="logo" width="54" height="30" alt="Airline logo" hidden>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="external-link" aria-labelledby="external-link-title">
+    <form method="dialog">
+      <div class="dialog-heading"><h2 id="external-link-title">Open a website?</h2><button>Close</button></div>
+      <p id="external-link-address" class="muted"></p>
+      <p>The website opens in a separate browser. Tap its × button to return to Flight Tracker.</p>
+      <p id="external-link-status" role="status"></p>
+      <button id="external-link-open" type="button">Open browser</button>
+      <button value="cancel">Stay in tracker</button>
+    </form>
+  </dialog>
+
+  <dialog id="options" aria-labelledby="options-title">
+    <form method="dialog" class="dialog-heading"><h2 id="options-title">Options</h2><button>Close</button></form>
+    <nav class="option-list" aria-label="Tracker controls">
+      <button id="weather-button" type="button" aria-label="Weather" aria-haspopup="dialog">Weather</button>
+      <button id="log-button" type="button" aria-label="Spotter’s log" aria-haspopup="dialog">Spotter’s log</button>
+      <button id="settings-button" type="button" aria-label="Settings" aria-haspopup="dialog">Settings</button>
+      <button id="credits-button" type="button" aria-haspopup="dialog">Credits</button>
+    </nav>
+  </dialog>
+
+  <dialog id="credits" aria-labelledby="credits-title">
+    <form method="dialog" class="dialog-heading"><h2 id="credits-title">Credits</h2><button>Close</button></form>
+    <h3>Map and weather</h3>
+    <div id="map-credits"></div>
+    <h3>Aircraft photos</h3>
+    <ul id="photo-credits"></ul>
+  </dialog>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form method="dialog">
+      <div class="dialog-heading"><h2 id="settings-title">Settings</h2><button value="cancel" formnovalidate>Cancel</button></div>
+      <label>Location <select id="place"><option value="glasgow">Glasgow</option><option value="sveta">Sveta Nedelja</option></select></label>
+      <label>Units <select id="units"><option value="metric">Metric (km/h, metres)</option><option value="imperial">Imperial (knots, feet)</option></select></label>
+      <label>Focus radius <span><input id="radius-input" type="number" step="any" required> <span id="radius-unit"></span></span></label>
+      <label>Map theme <select id="theme"><option value="standard">Standard</option><option value="mono">Monochrome</option><option value="tactical">Tactical</option><option value="blueprint">Blueprint</option></select></label>
+      <label>Appearance <select id="appearance"><option value="auto">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      <fieldset class="checks">
+        <legend>Display and alerts</legend>
+        <label><input id="colour-blind" type="checkbox"> Red–green colour-blind mode</label>
+        <label><input id="show-trails" type="checkbox"> Flight trails</label>
+        <label><input id="rare-alerts" type="checkbox"> Rare aircraft alerts</label>
+        <label><input id="chime" type="checkbox"> Alert chime</label>
+      </fieldset>
+      <button id="aircraft-key-button" type="button" aria-haspopup="dialog">Aircraft key</button>
+      <button class="primary" value="save">Save settings</button>
+      <fieldset id="device-controls" class="checks" hidden>
+        <legend>Unit</legend>
+        <button id="exit-app" type="button">Back to desktop</button>
+        <button id="shutdown-unit" type="button">Shut down…</button>
+        <p id="device-status" role="status"></p>
+      </fieldset>
+    </form>
+  </dialog>
+
+  <dialog id="log" aria-labelledby="log-title">
+    <form method="dialog" class="dialog-heading"><h2 id="log-title">Spotter’s log</h2><button>Close</button></form>
+    <div id="counts"></div>
+    <div id="sightings"></div>
+    <div id="log-pages"><button id="log-prev">Previous</button><button id="log-next">Next</button></div>
+  </dialog>
+
+  <dialog id="aircraft-key" aria-labelledby="aircraft-key-title">
+    <form method="dialog" class="dialog-heading"><h2 id="aircraft-key-title">Aircraft key</h2><button>Close</button></form>
+    <ul id="aircraft-key-list"></ul>
+    <p class="aircraft-key-note"><span aria-hidden="true">★</span> Star badge indicates military aircraft.</p>
+  </dialog>
+
+  <dialog id="weather-options" aria-labelledby="weather-title">
+    <form method="dialog" class="dialog-heading"><h2 id="weather-title">Weather layers</h2><button>Done</button></form>
+    <div class="layer-options">
+      <label><input id="show-radar" type="checkbox"> Precipitation radar</label>
+      <label><input id="show-wind-flow" type="checkbox"> Surface wind flow</label>
+    </div>
+    <p id="weather-legend" class="muted" role="status" hidden></p>
+  </dialog>
+  <script src="/javascript/leaflet/leaflet.js"></script>
+  <script type="module" src="./tracker.js"></script>
+</body>
+</html>

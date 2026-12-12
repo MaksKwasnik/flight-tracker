@@ -1,0 +1,588 @@
+"""Serve the kiosk and record aircraft directly from the local readsb feed."""
+
+import csv
+import gzip
+import html
+import io
+import ipaddress
+import json
+import math
+import mimetypes
+import os
+import re
+import sqlite3
+import signal
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from contextlib import closing, nullcontext
+from functools import lru_cache
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.request import Request, urlopen
+
+APP = Path(__file__).resolve().parent
+STATE = Path(os.getenv("FLIGHTTRACKER_STATE", Path.home() / ".local/share/flighttracker"))
+FEED = Path(os.getenv("FLIGHTTRACKER_FEED", "/run/readsb/aircraft.json"))
+LEAFLET = Path("/usr/share/javascript/leaflet")
+WEEK = 7 * 86400
+HEX = re.compile(r"~?[0-9a-f]{6}")
+TAIL = re.compile(r"[A-Z0-9-]{2,20}")
+AIRPORT = re.compile(r"[A-Z]{4}")
+CALLSIGN = re.compile(r"[A-Z0-9]{2,10}")
+SNAPSHOT = {"now": 0, "aircraft": []}
+
+
+def device_keyboard():
+    local = Path.home() / ".local/bin/wtype"
+    return str(local) if os.access(local, os.X_OK) else shutil.which("wtype")
+
+
+def device_controls_available():
+    return sys.platform == "linux" and bool(device_keyboard())
+
+
+def kiosk_browser(args, profile):
+    # Chromium can rewrite /proc/cmdline as a single process-title string.
+    command = " ".join(args)
+    return (bool(re.search(rf"(?:^| ){re.escape(profile)}(?: |$)", command)) and
+            not re.search(r"(?:^| )--type=", command))
+
+
+def open_source_link(url):
+    parsed = urlsplit(url)
+    hosts = {"openstreetmap.org", "www.openstreetmap.org", "open-meteo.com",
+             "www.rainviewer.com", "rainviewer.com", "commons.wikimedia.org",
+             "www.planespotters.net", "planespotters.net", "en.wikipedia.org"}
+    if (parsed.scheme != "https" or parsed.hostname not in hosts or parsed.username or
+            parsed.password or parsed.port not in (None, 443) or len(url) > 4096):
+        raise ValueError("Unsupported source link")
+    if not device_controls_available():
+        raise OSError("Device controls are not installed")
+    STATE.mkdir(parents=True, exist_ok=True)
+    with (STATE / "browser.log").open("a") as log:
+        process = subprocess.Popen(["chromium", "--new-window", "--start-maximized", "--no-first-run",
+                          "--noerrdialogs", "--password-store=basic", "--ozone-platform=wayland",
+                          f"--user-data-dir={Path.home() / '.config/flighttracker-links'}", url],
+                         env={**os.environ, "WAYLAND_DISPLAY": os.getenv("WAYLAND_DISPLAY", "wayland-0")},
+                         stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    threading.Thread(target=process.wait, daemon=True).start()
+
+
+def device_action(action):
+    if not device_controls_available():
+        raise OSError("Device controls are not installed")
+    runtime = Path(os.getenv("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+    if action == "shutdown":
+        # Open the desktop's native confirmation menu in its active session.
+        # The web service never receives elevated shutdown privileges.
+        existing = subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "pishutdown"],
+                                  capture_output=True, timeout=3)
+        if existing.returncode != 0:
+            subprocess.run([device_keyboard(), "-M", "ctrl", "-M", "alt",
+                            "-k", "Delete", "-m", "alt", "-m", "ctrl"], check=True, timeout=5,
+                           env={**os.environ, "XDG_RUNTIME_DIR": str(runtime),
+                                "WAYLAND_DISPLAY": os.getenv("WAYLAND_DISPLAY", "wayland-0")})
+    elif action == "exit":
+        (runtime / "flighttracker-kiosk.stop").touch(mode=0o600)
+        profile = f"--user-data-dir={Path.home() / '.config/flighttracker-browser'}"
+        for process in Path("/proc").iterdir():
+            if not process.name.isdigit():
+                continue
+            try:
+                if process.stat().st_uid != os.getuid():
+                    continue
+                args = (process / "cmdline").read_bytes().decode().split("\0")
+                if kiosk_browser(args, profile):
+                    os.kill(int(process.name), signal.SIGTERM)
+            except (OSError, UnicodeDecodeError):
+                continue
+    else:
+        raise ValueError("Unknown device action")
+
+
+def connect(name="sightings.sqlite"):
+    db = sqlite3.connect(STATE / name, timeout=8)
+    db.row_factory = sqlite3.Row
+    return db
+
+
+def init():
+    STATE.mkdir(parents=True, exist_ok=True)
+    with closing(connect()) as db, db:
+        db.executescript("""
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS aircraft (
+                hex TEXT PRIMARY KEY, first INTEGER, last INTEGER,
+                registration TEXT, model TEXT, operator TEXT
+            );
+            CREATE TABLE IF NOT EXISTS sightings (
+                id INTEGER PRIMARY KEY, hex TEXT, first INTEGER, last INTEGER, callsign TEXT
+            );
+            CREATE INDEX IF NOT EXISTS sightings_hex ON sightings(hex, id DESC);
+            CREATE INDEX IF NOT EXISTS sightings_last ON sightings(last DESC);
+            CREATE TABLE IF NOT EXISTS traffic (
+                bucket INTEGER, hex TEXT, lat INTEGER, lon INTEGER,
+                PRIMARY KEY(bucket, hex, lat, lon)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS photos (
+                hex TEXT PRIMARY KEY, registration TEXT, photo TEXT
+            );
+            CREATE TABLE IF NOT EXISTS photo_attempts (
+                hex TEXT PRIMARY KEY, registration TEXT, attempted INTEGER
+            );
+        """)
+
+
+def import_aircraft():
+    """Build the offline registry in a new file, then swap it into service."""
+    STATE.mkdir(parents=True, exist_ok=True)
+    temp = STATE / "registry.tmp.sqlite"
+    temp.unlink(missing_ok=True)
+    url = "https://raw.githubusercontent.com/wiedehopf/tar1090-db/csv/aircraft.csv.gz"
+    with closing(sqlite3.connect(temp)) as db, db:
+        db.execute("CREATE TABLE registry (hex TEXT PRIMARY KEY, registration TEXT, model TEXT, flags TEXT, description TEXT, operator TEXT) WITHOUT ROWID")
+        with urlopen(url, timeout=30) as source, gzip.open(source, "rt", encoding="utf-8", errors="replace") as lines:
+            db.executemany(
+                "INSERT OR REPLACE INTO registry VALUES (?, ?, ?, ?, ?, ?)",
+                ((row[0].lower(), row[1], row[2], row[3], row[4], row[6])
+                 for row in csv.reader(lines, delimiter=";") if len(row) >= 7 and HEX.fullmatch(row[0].lower())),
+            )
+        count = db.execute("SELECT count(*) FROM registry").fetchone()[0]
+        if count < 1000:
+            raise ValueError("Aircraft registry is incomplete")
+        db.execute("CREATE TABLE airlines (code TEXT PRIMARY KEY, name TEXT) WITHOUT ROWID")
+        airlines_url = "https://raw.githubusercontent.com/jpatokal/openflights/master/data/airlines.dat"
+        with urlopen(airlines_url, timeout=20) as source, io.TextIOWrapper(source, encoding="utf-8", errors="replace") as lines:
+            db.executemany("INSERT OR IGNORE INTO airlines VALUES (?, ?)",
+                           ((row[4], row[1]) for row in csv.reader(lines)
+                            if len(row) >= 8 and row[7] == "Y" and re.fullmatch(r"[A-Z]{3}", row[4])))
+    temp.replace(STATE / "registry.sqlite")
+    print(f"Imported {count:,} offline aircraft records")
+
+
+def position(plane):
+    return (isinstance(plane.get("lat"), (int, float)) and -90 <= plane["lat"] <= 90
+            and isinstance(plane.get("lon"), (int, float)) and -180 <= plane["lon"] <= 180
+            and plane.get("seen_pos", 999) <= 15)
+
+
+def enrich(plane, record, airline=None):
+    for key, fallback in (("registration", "r"), ("model", "t"), ("description", "desc"), ("operator", "ownOp")):
+        plane[key] = (record[key] if record else None) or plane.get(fallback) or ""
+    if airline:
+        plane["operator"] = airline["name"]
+    text = f"{plane['operator']} {plane['description']}".lower()
+    flags = record["flags"] if record else ""
+    alerts = []
+    if flags.startswith("1") or int(plane.get("dbFlags", 0)) & 1:
+        alerts.append("Military")
+    if re.search(r"\b(government|royal flight|presidential|head of state|vip)\b", text):
+        alerts.append("Government / VIP")
+    if (re.search(r"\b(cargo|freight|freighter|fedex|dhl|ups airlines)\b", text)
+            or plane.get("flight", "").startswith(("FDX", "UPS", "GTI", "CLX", "BCS"))):
+        alerts.append("Cargo")
+    if plane["model"] in {"A337", "BLCF", "A124", "C5M", "B52", "B2", "EUFI"}:
+        alerts.append("Unusual type")
+    plane["categories"] = alerts
+
+
+def record_feed(db, planes, stamp):
+    for plane in planes:
+        addr = plane["hex"]
+        callsign = plane.get("flight", "").strip()
+        db.execute("""
+            INSERT INTO aircraft VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(hex) DO UPDATE SET last=excluded.last,
+              registration=coalesce(nullif(excluded.registration, ''), aircraft.registration),
+              model=coalesce(nullif(excluded.model, ''), aircraft.model),
+              operator=coalesce(nullif(excluded.operator, ''), aircraft.operator)
+            """, (addr, stamp, stamp, plane["registration"], plane["model"], plane["operator"]))
+        previous = db.execute("SELECT id, last FROM sightings WHERE hex=? ORDER BY id DESC LIMIT 1", (addr,)).fetchone()
+        if previous and stamp - previous["last"] <= 1800:
+            db.execute("UPDATE sightings SET last=?, callsign=coalesce(nullif(?, ''), callsign) WHERE id=?",
+                       (stamp, callsign, previous["id"]))
+        else:
+            db.execute("INSERT INTO sightings(hex, first, last, callsign) VALUES (?, ?, ?, ?)", (addr, stamp, stamp, callsign))
+        if position(plane):
+            db.execute("INSERT OR IGNORE INTO traffic VALUES (?, ?, ?, ?)",
+                       (stamp // 300 * 300, addr, round(plane["lat"] * 100), round(plane["lon"] * 100)))
+
+
+def collect():
+    global SNAPSHOT
+    saved = pruned = 0
+    while True:
+        try:
+            feed = json.loads(FEED.read_text())
+            now = int(time.time())
+            if abs(now - feed["now"]) > 30:
+                time.sleep(3)
+                continue
+            planes = [p for p in feed["aircraft"] if HEX.fullmatch(p.get("hex", "")) and p.get("seen", 999) <= 45]
+            registry = STATE / "registry.sqlite"
+            with closing(connect("registry.sqlite")) if registry.is_file() else nullcontext() as lookup:
+                has_airlines = lookup and lookup.execute("SELECT 1 FROM sqlite_master WHERE name='airlines'").fetchone()
+                for p in planes:
+                    record = lookup.execute("SELECT * FROM registry WHERE hex=?", (p["hex"],)).fetchone() if lookup else None
+                    operator_code = p.get("flight", "")[:3]
+                    airline = lookup.execute("SELECT name FROM airlines WHERE code=?", (operator_code,)).fetchone() if has_airlines else None
+                    enrich(p, record, airline)
+            SNAPSHOT = {**feed, "aircraft": planes}
+            if now - saved >= 20 and (planes or now - pruned >= 3600):
+                with closing(connect()) as db, db:
+                    record_feed(db, planes, now)
+                    if now - pruned >= 3600:
+                        db.execute("DELETE FROM traffic WHERE bucket < ?", (now - WEEK,))
+                        pruned = now
+                saved = now
+        except (OSError, ValueError, KeyError, sqlite3.Error) as error:
+            if FEED.exists():
+                print(f"Receiver: {error}", flush=True)
+        time.sleep(3)
+
+
+def stats(db, since):
+    def counts(where):
+        return dict(db.execute(f"""
+            SELECT count(*) AS aircraft, count(DISTINCT nullif(registration, '')) AS registrations,
+                   count(DISTINCT nullif(model, '')) AS types, count(DISTINCT nullif(operator, '')) AS operators
+            FROM aircraft {where}
+            """, (since,) if where else ()).fetchone())
+    return {"today": counts("WHERE last >= ?"), "lifetime": counts(""),
+            "newToday": db.execute("SELECT count(*) FROM aircraft WHERE first >= ?", (since,)).fetchone()[0]}
+
+
+@lru_cache(maxsize=512)
+def external(url, interval):
+    # The time interval makes cache entries naturally expire without a background job.
+    try:
+        with urlopen(Request(url, headers={"User-Agent": "FlightTrackerKiosk/1.0"}), timeout=6) as response:
+            body = response.read(1_000_000).decode()
+            return json.loads(body) if body and "json" in response.headers.get("Content-Type", "") else body
+    except (OSError, ValueError):
+        return None
+
+
+def provider(url, seconds):
+    return external(url, int(time.time() // seconds))
+
+
+def coordinates(args):
+    lat, lon = float(args["lat"]), float(args["lon"])
+    if not math.isfinite(lat) or not math.isfinite(lon) or abs(lat) > 90 or abs(lon) > 180:
+        raise ValueError("Invalid coordinates")
+    return round(lat, 2), round(lon, 2)
+
+
+def wind_positions(args):
+    lat, lon = coordinates(args)
+    if "dx" in args and "dy" in args:
+        width, spacing = (float(args[key]) for key in ("dx", "dy"))
+        if not (0 < width <= 72 and 0 < spacing <= 36):
+            raise ValueError("Invalid wind grid")
+        offsets = range(-2, 3)
+    else:
+        spacing = .13
+        width = spacing / max(.25, math.cos(math.radians(lat)))
+        offsets = range(-1, 2)
+    return [(round(min(90, max(-90, lat + dy * spacing)), 2), round((lon + dx * width + 180) % 360 - 180, 2))
+            for dy in offsets for dx in offsets]
+
+
+def surface_wind(positions):
+    query = urlencode({"latitude": ",".join(str(y) for y, _ in positions),
+                       "longitude": ",".join(str(x) for _, x in positions),
+                       "current": "wind_speed_10m,wind_direction_10m", "wind_speed_unit": "kn",
+                       "cell_selection": "nearest"})
+    data = provider(f"https://api.open-meteo.com/v1/forecast?{query}", 900)
+    arrows = []
+    for point, sample in zip(positions, data if isinstance(data, list) else []):
+        current = sample.get("current", {})
+        values = [current.get("wind_speed_10m"), current.get("wind_direction_10m")]
+        if all(isinstance(value, (int, float)) and math.isfinite(value) for value in values):
+            arrows.append((*point, *values))
+    return arrows
+
+
+def flight_route(callsign):
+    data = provider(f"https://api.adsbdb.com/v0/callsign/{callsign}", 3600)
+    return data.get("response", {}).get("flightroute") if isinstance(data, dict) and isinstance(data.get("response"), dict) else None
+
+
+def aircraft_portrait(*text):
+    return bool(re.search(r"\b(?:side[- ](?:on|views?|profiles?)|front[- ](?:on|views?)|head[- ]on|profile views?)\b",
+                          " ".join(html.unescape(re.sub(r"<[^>]*>", "", item or "")) for item in text), re.I))
+
+
+def photo_lookup(addr, registration, portrait=False):
+    with closing(connect()) as db:
+        saved = db.execute("SELECT photo FROM photos WHERE hex=? AND registration=?", (addr, registration)).fetchone()
+    fallback = None
+    if saved:
+        cached = json.loads(saved["photo"])
+        if not portrait or aircraft_portrait(cached.get("caption")):
+            return cached
+        fallback = cached
+    route = f"reg/{registration}" if registration else f"hex/{addr}"
+    data = provider(f"https://api.planespotters.net/pub/photos/{route}", 3600)
+    photos = data.get("photos", []) if isinstance(data, dict) else []
+    reference = None
+    for photo in photos:
+        thumbnail = (photo.get("thumbnail_large") or photo.get("thumbnail", {})).get("src", "")
+        link = photo.get("link", "")
+        caption = photo.get("caption") or photo.get("description") or ""
+        if (urlsplit(thumbnail).scheme == "https" and urlsplit(thumbnail).hostname in
+                {"cdn.planespotters.net", "t.plnspttrs.net", "cdn.plnspttrs.net"}
+                and urlsplit(link).scheme == "https" and urlsplit(link).hostname in {"www.planespotters.net", "planespotters.net"}
+                and photo.get("photographer")):
+            reference = {"thumbnail": thumbnail, "link": link, "photographer": photo["photographer"],
+                         "caption": caption}
+            if portrait and not aircraft_portrait(caption):
+                # The provider normally omits angle/caption metadata. Keep a
+                # valid photo of the exact aircraft instead of rejecting it.
+                fallback = fallback or reference
+                reference = None
+                continue
+            break
+    reference = reference or fallback
+    if not reference and registration:
+        reference = commons_photo(registration, portrait)
+        if not reference and portrait:
+            reference = commons_photo(registration)
+    if reference:
+        with closing(connect()) as db, db:
+            db.execute("INSERT OR REPLACE INTO photos VALUES (?, ?, ?)", (addr, registration, json.dumps(reference)))
+    return reference
+
+
+def commons_photo(registration, portrait=False, model_name=""):
+    terms = [registration, model_name.upper()] if model_name else [registration]
+    search = " OR ".join(f'intitle:"{term}"' for term in terms)
+    query = urlencode({"action": "query", "generator": "search", "gsrsearch": search,
+                       "gsrnamespace": 6, "gsrlimit": 24 if model_name else 12 if portrait else 2, "prop": "imageinfo",
+                       "iiprop": "url|mime|extmetadata", "iiurlwidth": 330, "format": "json"})
+    data = provider(f"https://commons.wikimedia.org/w/api.php?{query}", 3600)
+    pages = data.get("query", {}).get("pages", {}) if isinstance(data, dict) else {}
+    for page in sorted(pages.values(), key=lambda item: item.get("index", 0)):
+        title = page.get("title", "")
+        for image in page.get("imageinfo", []):
+            metadata = image.get("extmetadata", {})
+            description = metadata.get("ImageDescription", {}).get("value", "")
+            categories = metadata.get("Categories", {}).get("value", "")
+            identity = " ".join((title, description, categories)).upper() if model_name else title.upper()
+            if not any(re.search(rf"(?<![A-Z0-9]){re.escape(term)}(?![A-Z0-9])", identity) for term in terms):
+                continue
+            if model_name and (image.get("mime") != "image/jpeg" or
+                               re.search(r"\b(silhouette|(?:line )?drawing|illustration|rendering|concept art)\b",
+                                         f"{title} {categories}", re.I)):
+                continue
+            if portrait and not aircraft_portrait(title, description, categories.replace("|", " ")):
+                continue
+            license_name = metadata.get("LicenseShortName", {}).get("value", "")
+            artist = html.unescape(re.sub(r"<[^>]*>", "", metadata.get("Artist", {}).get("value", ""))).strip()
+            thumbnail, link = image.get("thumburl", ""), image.get("descriptionurl", "")
+            if (artist and license_name.startswith(("CC BY", "CC0", "Public domain"))
+                    and urlsplit(thumbnail).scheme == "https"
+                    and urlsplit(thumbnail).hostname in {"upload.wikimedia.org", "thumb.wikimedia.org"}
+                    and urlsplit(link).scheme == "https" and urlsplit(link).hostname == "commons.wikimedia.org"):
+                return {"thumbnail": thumbnail, "link": link, "photographer": artist[:140], "license": license_name,
+                        "caption": title.removeprefix("File:").rsplit(".", 1)[0]}
+    return None
+
+
+# Manually checked side or front views, keyed by aircraft designator.
+TYPE_PHOTOS = {
+    "EUFI": ("ae", "German_Air_Force_%2830%2B58%29_Eurofighter_Typhoon.jpg", "Gerard van der Schaaf", "CC BY 2.0"),
+    "AT76": ("57", "ATR_72-600_in_flight.jpg", "ATR Aircraft", "CC BY-SA 2.0"),
+    "EC45": ("ab", "Avera_Careflight_H145.jpg", "Ceptyler", "CC BY-SA 4.0"),
+    "A321": ("d3", "BMI_Airbus_A321.jpg", "David Ingham from Bury, Lancashire, England", "CC BY-SA 2.0"),
+    "ASK21": ("69", "044_Glider_Schleicher_ASK_21_in_cloudy_conditions_in_Innsbruck%2C_Austria.jpg", "Marek Ślusarczyk (Tupungato)", "CC BY 3.0"),
+    "A337": ("b9", "Airbus_A330-743L_Beluga_XL.jpg", "Samson Ng . D201@EAL", "CC BY-SA 4.0"),
+    "B2": ("f0", "Northrop_Grumman_B-2A_Spirit%2C_USA_-_Air_Force_AN2217961.jpg", "Oleg V. Belyakov - AirTeamImages", "CC BY-SA 3.0"),
+    "B52": ("f9", "A_Boeing_B-52H_Stratofortress_in_flight_over_the_Persian_Gulf_%28190521-F-XN348-9173%29.jpg", "Senior Airman Keifer Bowes", "Public domain"),
+    "H47": ("5b", "CH-47F_Chinook_PEO_AVN_DVIDS591778.jpg", "Mark Marcus", "Public domain"),
+    "A320": ("90", "G-EUUA_Airbus_A320-232_%28cn_1661%29_British_Airways._%2811490402103%29.jpg", "Andrew Thomas", "CC BY-SA 2.0"),
+    "B789": ("47", "Thai_Boeing_787_HS-TWA_Perth_2025_%2806%29.jpg", "Bahnfrend", "CC BY-SA 4.0"),
+}
+
+
+def type_photo(code, model_name):
+    key = "ASK21" if code == "GLID" and model_name.casefold() == "schleicher ask 21" else code
+    if key in TYPE_PHOTOS:
+        shard, file, photographer, license_name = TYPE_PHOTOS[key]
+        return {"thumbnail": f"https://thumb.wikimedia.org/wikipedia/commons/thumb/{shard[0]}/{shard}/{file}/330px-{file}",
+                "link": f"https://commons.wikimedia.org/wiki/File:{file}",
+                "photographer": photographer, "license": license_name, "caption": file}
+    if not re.fullmatch(r"[A-Z][A-Z0-9]{1,3}", code) or code in {"ZZZZ", "GLID", "GLIM", "ULAC", "HELI"}:
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()/-]{2,79}", model_name) or not re.search(r"\d", model_name):
+        model_name = code
+    return (commons_photo(code, portrait=True, model_name=model_name) or
+            commons_photo(code, model_name=model_name))
+
+
+def collect_photos():
+    while True:
+        try:
+            now = int(time.time())
+            with closing(connect()) as db, db:
+                row = db.execute("""
+                    SELECT a.hex, a.registration FROM aircraft a
+                    LEFT JOIN photos p ON a.hex=p.hex AND a.registration=p.registration
+                    LEFT JOIN photo_attempts t ON a.hex=t.hex AND a.registration=t.registration
+                    WHERE p.hex IS NULL AND a.registration != '' AND (t.attempted IS NULL OR t.attempted < ?)
+                    ORDER BY a.last DESC LIMIT 1
+                """, (now - WEEK,)).fetchone()
+                if row:
+                    db.execute("INSERT OR REPLACE INTO photo_attempts VALUES (?, ?, ?)",
+                               (row["hex"], row["registration"], now))
+            if row and TAIL.fullmatch(row["registration"]):
+                photo_lookup(row["hex"], row["registration"])
+        except (OSError, ValueError, sqlite3.Error) as error:
+            print(f"Photo lookup: {error}", flush=True)
+        time.sleep(60)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def local_device_request(self):
+        try:
+            return (ipaddress.ip_address(self.client_address[0]).is_loopback and
+                    urlsplit("http://" + self.headers.get("Host", "")).hostname in
+                    {"localhost", "127.0.0.1", "::1"})
+        except ValueError:
+            return False
+
+    def do_POST(self):
+        actions = {"/flighttracker/api/device/browser": "browser",
+                   "/flighttracker/api/device/shutdown": "shutdown",
+                   "/flighttracker/api/device/exit": "exit"}
+        if self.path not in actions:
+            self.send_error(404)
+            return
+        if (not self.local_device_request() or
+                self.headers.get("Origin") != "http://" + self.headers.get("Host", "")):
+            self.send_error(403, "Device controls are only available on the unit")
+            return
+        try:
+            if actions[self.path] == "browser":
+                length = int(self.headers.get("Content-Length", 0))
+                if not 0 < length <= 8192:
+                    raise ValueError("Invalid request size")
+                body = json.loads(self.rfile.read(length))
+                if not isinstance(body, dict) or not isinstance(body.get("url"), str):
+                    raise ValueError("Invalid source link")
+                open_source_link(body["url"])
+            else:
+                device_action(actions[self.path])
+            self.send(b'{"ok":true}', "application/json")
+        except ValueError:
+            self.send_error(400, "Invalid source link")
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f"Device control: {error}", flush=True)
+            self.send_error(503, "Could not open device controls")
+
+    def do_GET(self):
+        path = urlsplit(self.path)
+        args = {key: values[-1] for key, values in parse_qs(path.query).items()}
+        try:
+            if path.path.startswith("/flighttracker/api/"):
+                data = self.api(path.path.rsplit("/", 1)[-1], args)
+                self.send(json.dumps(data, allow_nan=False).encode(), "application/json")
+                return
+            files = {
+                "/flighttracker/": APP / "index.html",
+                **{f"/flighttracker/{n}": APP / n for n in ("tracker.js", "aircraft.js", "tracker.css")},
+                **{f"/javascript/leaflet/{n}": LEAFLET / n for n in ("leaflet.js", "leaflet.css")},
+            }
+            if path.path == "/":
+                self.send_response(302)
+                self.send_header("Location", "/flighttracker/")
+                self.end_headers()
+                return
+            file = files.get(path.path)
+            if file is None:
+                self.send_error(404)
+                return
+            content_type = "text/javascript" if file.suffix == ".js" else mimetypes.guess_type(file.name)[0]
+            self.send(file.read_bytes(), content_type or "application/octet-stream")
+        except (KeyError, ValueError, OverflowError):
+            self.send_error(400, "Invalid request")
+        except (BrokenPipeError, ConnectionResetError):
+            return
+
+    def send(self, body, content_type):
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def api(self, action, args):
+        if action == "device":
+            return {"available": self.local_device_request() and device_controls_available()}
+        if action == "type-photo":
+            return type_photo(args.get("type", ""), args.get("name", ""))
+        if action == "live":
+            return SNAPSHOT
+        if action == "route":
+            return flight_route(args["callsign"]) if CALLSIGN.fullmatch(args["callsign"]) else None
+        if action == "photo":
+            addr, reg = args["hex"], args.get("registration", "")
+            portrait = args.get("view") == "portrait"
+            if not HEX.fullmatch(addr) or (portrait and not TAIL.fullmatch(reg)):
+                return None
+            return photo_lookup(addr, reg if TAIL.fullmatch(reg) else "", portrait)
+        if action == "radar":
+            data = provider("https://api.rainviewer.com/public/weather-maps.json", 300)
+            for frame in reversed(data.get("radar", {}).get("past", []) if isinstance(data, dict) else []):
+                if isinstance(frame.get("time"), int) and re.fullmatch(r"/v2/radar/[A-Za-z0-9_-]+", frame.get("path", "")):
+                    return {"time": frame["time"], "path": frame["path"]}
+            return None
+        if action == "wind":
+            return surface_wind(wind_positions(args))
+        if action == "weather":
+            lat, lon = coordinates(args)
+            query = urlencode({"latitude": lat, "longitude": lon,
+                               "current": "temperature_2m,weather_code,wind_speed_10m,wind_direction_10m"})
+            return provider(f"https://api.open-meteo.com/v1/forecast?{query}", 900)
+        if action == "aviation":
+            code = args["station"]
+            if not AIRPORT.fullmatch(code):
+                raise ValueError("Invalid airport code")
+            return {kind: provider(f"https://aviationweather.gov/api/data/{kind}?ids={code}", 600) for kind in ("metar", "taf")}
+        with closing(connect()) as db:
+            if action == "stats":
+                return stats(db, int(args["since"]))
+            if action == "log":
+                return [dict(row) for row in db.execute("""
+                    SELECT sightings.hex, sightings.first, sightings.last, callsign, registration, model, operator
+                    FROM sightings JOIN aircraft USING(hex) WHERE sightings.last >= ?
+                    ORDER BY sightings.last DESC LIMIT 100 OFFSET ?
+                    """, (int(args.get("since", time.time() - 86400)), max(0, int(args.get("offset", 0)))))]
+            if action == "heat":
+                return [list(row) for row in db.execute("""
+                    SELECT lat/100.0, lon/100.0, count(*) FROM traffic WHERE bucket >= ?
+                    GROUP BY lat, lon ORDER BY count(*) DESC LIMIT 2500
+                    """, (int(time.time()) - WEEK,))]
+        raise KeyError(action)
+
+    def log_message(self, *args):
+        pass
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--import-aircraft"]:
+        import_aircraft()
+    else:
+        init()
+        threading.Thread(target=collect, daemon=True).start()
+        threading.Thread(target=collect_photos, daemon=True).start()
+        ThreadingHTTPServer(("0.0.0.0", int(os.getenv("FLIGHTTRACKER_PORT", 8765))), Handler).serve_forever()

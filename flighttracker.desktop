@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Flight Tracker
+Comment=Open the aircraft tracker in fullscreen
+Exec=sh -c "exec ~/.local/bin/flighttracker-kiosk"
+Icon=flighttracker
+Terminal=false
+Categories=Utility;
+StartupNotify=false
