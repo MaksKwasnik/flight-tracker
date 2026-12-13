@@ -5,9 +5,6 @@ const byId = id => document.getElementById(id);
 const defaults = {
   radius: 8.04672, units: 'imperial', focusDefaultVersion: 1, theme: 'standard', appearance: 'auto', trails: true,
 };
-const switches = {
-  'show-trails': 'trails',
-};
 let saved;
 try { saved = JSON.parse(localStorage.getItem('flighttracker.settings')); } catch { /* Use defaults. */ }
 let settings = { ...defaults, ...Object.fromEntries(Object.entries(saved ?? {}).filter(([key]) => Object.hasOwn(defaults, key))) };
@@ -15,7 +12,9 @@ if (saved && !saved.focusDefaultVersion) {
   settings.radius = defaults.radius;
   settings.units = defaults.units;
 }
+if (!['metric', 'imperial'].includes(settings.units)) settings.units = defaults.units;
 if (!Array.from(byId('theme').options).some(option => option.value === settings.theme)) settings.theme = defaults.theme;
+if (!['auto', 'light', 'dark'].includes(settings.appearance)) settings.appearance = defaults.appearance;
 let lastLocation;
 try {
   const cached = JSON.parse(localStorage.getItem('flighttracker.location'));
@@ -56,8 +55,8 @@ sweepPane.style.pointerEvents = 'none';
 const sweep = L.DomUtil.create('div', 'radar-sweep', sweepPane);
 sweep.setAttribute('aria-hidden', 'true');
 sweep.hidden = true;
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-  attribution: 'Tiles &copy; <a href="https://www.esri.com/">Esri</a>, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, and the GIS community',
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+  attribution: 'Sources: &copy; <a href="https://www.esri.com/">Esri</a>, HERE, Garmin, FAO, NOAA, USGS, Intermap, METI, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, and the GIS community',
 }).addTo(map);
 const radiusLayer = L.layerGroup().addTo(map);
 const paths = L.layerGroup().addTo(map);
@@ -221,14 +220,16 @@ async function showRadar(version) {
   }
 }
 
-function applySettings(fit = true) {
+function applySettings({ fit = false, radius = false, redraw = false, weather = false } = {}) {
   byId('location').textContent = location.name;
   localStorage.setItem('flighttracker.settings', JSON.stringify(settings));
-  previousAlerts = undefined;
   showClock();
-  showRadius(fit);
-  showWeather();
-  render();
+  if (radius) {
+    previousAlerts = undefined;
+    showRadius(fit);
+  }
+  if (redraw) render();
+  if (weather) showWeather();
 }
 
 const dialog = byId('settings');
@@ -293,8 +294,7 @@ async function controlDevice(action) {
 byId('exit-app').onclick = () => controlDevice('exit');
 byId('desktop-button').onclick = () => controlDevice('exit');
 byId('shutdown-unit').onclick = () => controlDevice('shutdown');
-byId('theme').onchange = showClock;
-byId('appearance').onchange = showClock;
+byId('settings-close').onclick = () => dialog.close();
 const piRadiusMin = 5 * unitSets.imperial.kmPerUnit;
 const piRadiusStep = 2.5 * unitSets.imperial.kmPerUnit;
 let piRadiusMax = piRadiusMin;
@@ -315,25 +315,42 @@ function fillDistanceFields(values, system) {
     byId(`${name}-unit`).textContent = distance;
   }
 }
-let draftUnits;
-function readDistanceFields() {
-  const factor = unitSets[draftUnits].kmPerUnit;
-  return Object.fromEntries(radiusFields().map(([name, min, max, step]) => {
-    const value = byId(`${name}-input`).valueAsNumber;
-    const original = settings[name];
-    const entered = value === Number((original / factor).toFixed(2)) ? original : value * factor;
-    const snapped = step ? min + Math.round((entered - min) / step) * step : entered;
-    return [name, Number.isFinite(snapped) ? Math.min(max, Math.max(min, snapped)) : original];
-  }));
+function readRadiusInput() {
+  const input = byId('radius-input');
+  if (input.value === '' || !Number.isFinite(input.valueAsNumber)) return null;
+  const [, min, max, step] = radiusFields()[0];
+  const entered = input.valueAsNumber * units().kmPerUnit;
+  const snapped = step ? min + Math.round((entered - min) / step) * step : entered;
+  return Math.min(max, Math.max(min, snapped));
 }
 byId('units').onchange = () => {
-  const distances = readDistanceFields();
-  draftUnits = byId('units').value;
-  fillDistanceFields(distances, draftUnits);
+  const radius = readRadiusInput();
+  if (radius !== null) settings.radius = radius;
+  settings.units = byId('units').value;
+  fillDistanceFields(settings, settings.units);
+  applySettings({ redraw: true });
+};
+byId('radius-input').oninput = () => {
+  const radius = readRadiusInput();
+  if (radius === null || radius === settings.radius) return;
+  settings.radius = radius;
+  applySettings({ radius: true, redraw: true });
+};
+byId('theme').onchange = () => {
+  settings.theme = byId('theme').value;
+  applySettings();
+};
+byId('appearance').onchange = () => {
+  settings.appearance = byId('appearance').value;
+  applySettings();
+};
+byId('show-trails').onchange = () => {
+  settings.trails = byId('show-trails').checked;
+  if (!settings.trails) trails.clear();
+  applySettings({ redraw: true });
 };
 byId('settings-button').onclick = async () => {
   optionsMenu.close();
-  dialog.returnValue = '';
   byId('receiver-range-note').hidden = !piReceiverMode();
   if (piReceiverMode()) {
     try {
@@ -344,26 +361,14 @@ byId('settings-button').onclick = async () => {
     } catch { /* Keep the last range estimate if the receiver is temporarily offline. */ }
     byId('receiver-range-note').textContent = 'Maximum uses the furthest aircraft received by this Pi in the past 7 days. Radius changes in 2.5 mi steps.';
   }
-  draftUnits = Object.hasOwn(unitSets, settings.units) ? settings.units : 'metric';
-  byId('units').value = draftUnits;
-  fillDistanceFields(settings, draftUnits);
+  byId('units').value = settings.units;
+  fillDistanceFields(settings, settings.units);
   byId('theme').value = settings.theme;
   byId('appearance').value = settings.appearance;
-  for (const [id, key] of Object.entries(switches)) byId(id).checked = settings[key];
+  byId('show-trails').checked = settings.trails;
   dialog.showModal();
 };
-dialog.onclose = () => {
-  if (dialog.returnValue !== 'save') {
-    showClock();
-    return;
-  }
-  const next = { ...settings, ...readDistanceFields(), units: draftUnits,
-    theme: byId('theme').value, appearance: byId('appearance').value };
-  for (const [id, key] of Object.entries(switches)) next[key] = byId(id).checked;
-  const fit = next.radius !== settings.radius;
-  settings = next;
-  applySettings(fit);
-};
+dialog.addEventListener('close', showClock);
 
 function alertUser(events) {
   if (!events.length) return;
@@ -409,8 +414,10 @@ function drawTrails(planes) {
     else trails.delete(addr);
   }
   if (!settings.trails) {
-    paths.clearLayers();
-    trailSegments.clear();
+    if (trailSegments.size) {
+      paths.clearLayers();
+      trailSegments.clear();
+    }
     return;
   }
   for (const plane of planes) {
@@ -845,7 +852,7 @@ log.addEventListener('close', () => clearInterval(logRefreshTimer));
 byId('log-prev').onclick = () => { offset = Math.max(0, offset - 100); showLog(); };
 byId('log-next').onclick = () => { offset += 100; showLog(); };
 
-applySettings();
+applySettings({ fit: true, radius: true, redraw: true, weather: true });
 useAutomaticLocation();
 refresh();
 setInterval(showClock, 30_000);

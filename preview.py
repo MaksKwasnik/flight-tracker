@@ -84,11 +84,6 @@ class PreviewHandler(server.Handler):
             return super().api(action, args)
         if action == "type-photo":
             return super().api(action, args)
-        if action == "wind":
-            return {"simulated": True, "samples": [
-                [lat, lon, 9 + index % 5 * 4, 210 + index // 5 * 13 + index % 5 * 9]
-                for index, (lat, lon) in enumerate(server.wind_positions(args))
-            ]}
         if action == "photo":
             return None
         raise KeyError(action)

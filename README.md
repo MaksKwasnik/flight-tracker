@@ -4,7 +4,7 @@ A Raspberry Pi display for aircraft received by a USB ADS-B radio. The app detec
 
 ## Preview on a desktop
 
-Run `python -B preview.py` and open [Flighttracker preview](http://127.0.0.1:8766/flighttracker/). The preview uses simulated traffic around the approximate location detected from your internet connection. Click a plane to see its instruments and route progress. It uses the internet for location lookup, Leaflet, map tiles, and weather, and runs without an ADS-B receiver or a sightings database.
+Run `python -B preview.py` and open [Flighttracker preview](http://127.0.0.1:8766/flighttracker/). The preview uses simulated traffic around the approximate location detected from your internet connection. Click a plane to see its instruments and route progress. It uses the internet for location lookup, Leaflet, map tiles, and precipitation radar, and runs without an ADS-B receiver or a sightings database.
 
 ## Run on the Pi
 
@@ -14,7 +14,7 @@ Run `python -B preview.py` and open [Flighttracker preview](http://127.0.0.1:876
 ```sh
 app="$HOME/.local/share/flighttracker/app"
 mkdir -p "$app" "$HOME/.config/systemd/user"
-install -m 644 server.py index.html tracker.css tracker.js aircraft.js "$app/"
+install -m 644 server.py index.html tracker.css tracker.js aircraft.js solar.js "$app/"
 install -m 644 flighttracker.service "$HOME/.config/systemd/user/"
 python3 "$app/server.py" --import-aircraft
 systemctl --user daemon-reload
@@ -26,17 +26,17 @@ systemctl --user enable --now flighttracker.service
 
 The service samples readsb every three seconds. It records heard aircraft independently of the browser, groups repeat detections into a sighting until 30 minutes pass without a detection, and keeps a rolling seven days of position cells for the heatmap. The log and offline registry live under `~/.local/share/flighttracker/` next to the `app` folder. Re-run `--import-aircraft` to refresh the offline registry.
 
-Live overlays include three-minute flight trails and a configurable 1-150 km focus area. Precipitation radar is always shown over the automatically detected location. Use **Options** next to the map clock to open the Flight Log or Settings. The Flight Log lists aircraft recorded inside the current focus radius during the last 24 hours. Auto theme uses 07:00-19:00 local time for the light map. Tactical uses an olive palette and Blueprint uses a blue palette. The chime is off by default. Rare-category banners rely on database tags and callsign/type heuristics, and squawk banners reflect what the receiver decodes.
+The Standard basemap uses muted topographic colors and terrain shading; Monochrome remains available. Automatic appearance follows sunrise and sunset at the detected location. The precipitation radar follows that location. Use **Options** next to the map clock to open the Flight Log or Settings. The Flight Log lists aircraft recorded inside the current focus radius during the last 24 hours.
 
 The aircraft card floats over the right side of the map and disappears when there is no aircraft to show. It shows ground speed, altitude, and climb or descent rate. In **Settings**, Metric displays km/h, metres and kilometres, and Imperial displays knots, feet and miles. The airport diagram estimates progress from the aircraft's position and the origin and destination returned by the callsign lookup. The short arrow on the map shows the aircraft's current direction.
 
-The focus radius defaults to 5 miles with Imperial units. This update applies that default once to existing saved settings; later radius changes are remembered. Scroll up or down to adjust the focus radius by 1 km or 1 mile. Use the map’s + and − buttons to zoom. A decorative radar sweep turns inside the focus circle, with a stationary sweep when reduced motion is enabled.
+The focus radius defaults to 5 miles with Imperial units. On the Pi it can be set within the receiver observed range in 2.5-mile increments. In the preview, scroll up or down to adjust the focus radius. Use the map zoom buttons to zoom. A decorative radar sweep turns inside the focus circle, with a stationary sweep when reduced motion is enabled.
 
-Map palettes and Light, Dark or Automatic appearance preview immediately in **Settings**. Automatic switches to light at 07:00 and dark at 19:00 in the device’s time zone. Appearance changes fade over three seconds unless reduced motion is enabled. The Flight Log refreshes every 24 hours and lists aircraft detected inside the focus radius during the previous 24 hours.
+Settings apply immediately. Automatic appearance switches between light and dark when the sun rises or sets at the detected location. Appearance changes fade over three seconds unless reduced motion is enabled. The Flight Log refreshes every 24 hours and lists aircraft detected inside the focus radius during the previous 24 hours.
 
-**Settings → Red–green colour-blind mode** uses a neutral basemap and blue, white and amber overlays. Nearby aircraft have a thicker outline and dashed trails, military aircraft still carry a star, and emergency alerts have a warning symbol.
+The interface uses a red-green colour-vision-friendly palette by default. Nearby aircraft have a thicker outline and dashed trails, military aircraft carry a star, and emergency squawks have a warning symbol.
 
-Map markers use colour-coded silhouettes for single-aisle jets, wide-body jets, turboprops, fighters, helicopters, gliders, oversize transports and bombers. Specific models such as the Beluga, Dreamlifter, Chinook, B-2 and B-52 have recognisable profiles. Other known designators use subtle variations of their family silhouette. The aircraft card names the category, and **Aircraft key** in Settings shows the categories in the current palette. A star marks military aircraft independently of their category colour. Aircraft appear on the map when the receiver has a usable position for them.
+Map markers use colour-coded silhouettes for single-aisle jets, wide-body jets, turboprops, fighters, helicopters, gliders, oversize transports and bombers. Specific models such as the Beluga, Dreamlifter, Chinook, B-2 and B-52 have recognisable profiles. Other known designators use subtle variations of their family silhouette. The aircraft card names the category, and **Aircraft legend** in Settings lists all categories alphabetically. A star marks military aircraft independently of their category colour. Aircraft appear on the map when the receiver has a usable position for them.
 
 ## Start fullscreen at boot
 
@@ -48,7 +48,6 @@ On Raspberry Pi OS with the Labwc desktop, enable Desktop Auto Login, disable Sc
 
 Chromium opens the tracker in kiosk mode and uses a dedicated profile to preserve the display's selected location across boots. The launcher reopens Chromium if it exits and uses a lock to prevent duplicate kiosk instances.
 
-Animated wind uses a half-resolution canvas without blur filters and a cached wind field. Animation follows the display refresh rate, with elapsed-time-based movement and fading. Aircraft markers and trail segments are reused between receiver updates to reduce redraw work.
 
 ## Touchscreen desktop and shutdown controls
 
@@ -76,6 +75,4 @@ Run the aircraft and alert checks with `node --test aircraft.test.mjs` and sight
 - [tar1090-db](https://github.com/wiedehopf/tar1090-db) for the offline aircraft registry and [OpenFlights](https://openflights.org/data) (ODbL) for callsign-prefix operator names.
 - [ADSBdb](https://www.adsbdb.com/) for callsign routes by David Taylor and Jim Mason. Routes are lookups, and coverage varies. [Operator logos](https://github.com/Jxck-S/airline-logos) are the marks of their respective owners.
 - [Planespotters.net](https://www.planespotters.net/) and [Wikimedia Commons](https://commons.wikimedia.org/) for photo lookups. The service checks sightings in the background at a limited rate and stores attributed photo links. It does not download original photos. A special livery is labelled when the photo description identifies one.
-- [OpenStreetMap](https://www.openstreetmap.org/copyright) for map tiles, [RainViewer](https://www.rainviewer.com/) for precipitation radar, and [Open-Meteo](https://open-meteo.com/) for modelled surface winds.
-#   f l i g h t _ t r a c k e r  
- 
+- [Esri World Topographic Map](https://www.arcgis.com/home/item.html?id=30e5fe3149c34df1ba922e6f5bbf808f) for the Standard basemap, with OpenStreetMap and other data contributors credited on the map, and [RainViewer](https://www.rainviewer.com/) for precipitation radar.

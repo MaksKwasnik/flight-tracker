@@ -15,6 +15,28 @@ from unittest.mock import patch
 
 
 class SightingsTest(unittest.TestCase):
+    def test_settings_are_applied_without_a_save_button(self):
+        html = (server.APP / "index.html").read_text(encoding="utf-8")
+        script = (server.APP / "tracker.js").read_text(encoding="utf-8")
+        self.assertNotIn("Save settings", html)
+        for control in ("units", "radius-input", "theme", "appearance", "show-trails"):
+            self.assertIn(f"byId('{control}').on", script)
+
+    def test_frontend_routes_serve_all_javascript_modules(self):
+        with server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler) as http:
+            thread = threading.Thread(target=http.serve_forever, daemon=True)
+            thread.start()
+            try:
+                for filename, marker in (("tracker.js", "isSunUp"), ("aircraft.js", "aircraftFamilies"),
+                                         ("solar.js", "export function isSunUp")):
+                    with urlopen(f"http://127.0.0.1:{http.server_port}/flighttracker/{filename}") as response:
+                        self.assertEqual(response.status, 200)
+                        self.assertIn("javascript", response.headers.get_content_type())
+                        self.assertIn(marker, response.read().decode())
+            finally:
+                http.shutdown()
+                thread.join()
+
     def test_detected_location_uses_valid_ip_location_and_timezone(self):
         response = {"latitude": 55.86, "longitude": -4.25, "city": "Glasgow",
                     "region": "Scotland", "country_name": "United Kingdom", "timezone": "Europe/London"}
@@ -134,22 +156,6 @@ class SightingsTest(unittest.TestCase):
     def test_preview_does_not_use_cabin_wing_photo_as_exact_registration_photo(self):
         self.assertIsNone(preview.PreviewHandler.api(None, "photo", {"registration": "G-EUUA"}))
 
-    def test_wind_overlay_preserves_grid_coordinates_and_skips_missing_data(self):
-        sample = {"latitude": 1, "longitude": 2,
-                  "current": {"wind_speed_10m": 14, "wind_direction_10m": 220}}
-        with patch("server.provider", return_value=[{}, sample]):
-            points = server.wind_positions({"lat": 55.87, "lon": -4.26})
-            self.assertEqual(server.surface_wind(points), [(55.74, -4.26, 14, 220)])
-
-    def test_wind_grid_follows_map_scale_and_wraps_longitude(self):
-        args = {"lat": 55, "lon": 179.9, "dx": .4, "dy": .2}
-        points = server.wind_positions(args)
-        self.assertEqual(len(points), 25)
-        self.assertEqual(points[12], (55, 179.9))
-        self.assertEqual(points[-1], (55.4, -179.3))
-        with self.assertRaises(ValueError):
-            server.wind_positions(dict(args, dx=float("nan")))
-
     def test_history_deduplication_and_local_counts(self):
         with TemporaryDirectory() as temp:
             original = server.STATE
@@ -188,7 +194,7 @@ class DeviceControlsTest(unittest.TestCase):
             self.assertFalse(any("flighttracker-browser" in arg for arg in args))
             launch.reset_mock()
             for url in ["file:///etc/passwd", "https://localhost/", "https://untrusted.example/",
-                        "https://open-meteo.com:9999/", "https://name:password@open-meteo.com/"]:
+                        "https://unsupported.example:9999/", "https://name:password@unsupported.example/"]:
                 with self.assertRaises(ValueError):
                     server.open_source_link(url)
             launch.assert_not_called()

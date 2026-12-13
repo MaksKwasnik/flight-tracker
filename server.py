@@ -54,7 +54,7 @@ def kiosk_browser(args, profile):
 
 def open_source_link(url):
     parsed = urlsplit(url)
-    hosts = {"openstreetmap.org", "www.openstreetmap.org", "open-meteo.com",
+    hosts = {"openstreetmap.org", "www.openstreetmap.org", "esri.com", "www.esri.com",
              "www.rainviewer.com", "rainviewer.com", "commons.wikimedia.org",
              "www.planespotters.net", "planespotters.net", "en.wikipedia.org"}
     if (parsed.scheme != "https" or parsed.hostname not in hosts or parsed.username or
@@ -360,36 +360,6 @@ def coordinates(args):
     return round(lat, 2), round(lon, 2)
 
 
-def wind_positions(args):
-    lat, lon = coordinates(args)
-    if "dx" in args and "dy" in args:
-        width, spacing = (float(args[key]) for key in ("dx", "dy"))
-        if not (0 < width <= 72 and 0 < spacing <= 36):
-            raise ValueError("Invalid wind grid")
-        offsets = range(-2, 3)
-    else:
-        spacing = .13
-        width = spacing / max(.25, math.cos(math.radians(lat)))
-        offsets = range(-1, 2)
-    return [(round(min(90, max(-90, lat + dy * spacing)), 2), round((lon + dx * width + 180) % 360 - 180, 2))
-            for dy in offsets for dx in offsets]
-
-
-def surface_wind(positions):
-    query = urlencode({"latitude": ",".join(str(y) for y, _ in positions),
-                       "longitude": ",".join(str(x) for _, x in positions),
-                       "current": "wind_speed_10m,wind_direction_10m", "wind_speed_unit": "kn",
-                       "cell_selection": "nearest"})
-    data = provider(f"https://api.open-meteo.com/v1/forecast?{query}", 900)
-    arrows = []
-    for point, sample in zip(positions, data if isinstance(data, list) else []):
-        current = sample.get("current", {})
-        values = [current.get("wind_speed_10m"), current.get("wind_direction_10m")]
-        if all(isinstance(value, (int, float)) and math.isfinite(value) for value in values):
-            arrows.append((*point, *values))
-    return arrows
-
-
 def flight_route(callsign):
     data = provider(f"https://api.adsbdb.com/v0/callsign/{callsign}", 3600)
     return data.get("response", {}).get("flightroute") if isinstance(data, dict) and isinstance(data.get("response"), dict) else None
@@ -625,7 +595,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             files = {
                 "/flighttracker/": APP / "index.html",
-                **{f"/flighttracker/{n}": APP / n for n in ("tracker.js", "aircraft.js", "tracker.css")},
+                **{f"/flighttracker/{n}": APP / n for n in ("tracker.js", "aircraft.js", "solar.js", "tracker.css")},
                 **{f"/javascript/leaflet/{n}": LEAFLET / n for n in ("leaflet.js", "leaflet.css")},
             }
             if path.path == "/":
@@ -682,13 +652,6 @@ class Handler(BaseHTTPRequestHandler):
                 if isinstance(frame.get("time"), int) and re.fullmatch(r"/v2/radar/[A-Za-z0-9_-]+", frame.get("path", "")):
                     return {"time": frame["time"], "path": frame["path"]}
             return None
-        if action == "wind":
-            return surface_wind(wind_positions(args))
-        if action == "weather":
-            lat, lon = coordinates(args)
-            query = urlencode({"latitude": lat, "longitude": lon,
-                               "current": "temperature_2m,weather_code,wind_speed_10m,wind_direction_10m"})
-            return provider(f"https://api.open-meteo.com/v1/forecast?{query}", 900)
         if action == "aviation":
             code = args["station"]
             if not AIRPORT.fullmatch(code):
