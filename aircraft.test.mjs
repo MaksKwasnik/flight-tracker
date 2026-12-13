@@ -12,14 +12,13 @@ assert.deepEqual(nearbyAircraft(planes, [0, 0], distance).map(({ hex, metres }) 
   [['near', 0], ['far', 3000]]);
 assert.equal(nearbyAircraft(planes, null, distance)[0].metres, Infinity);
 
-const initial = alertEvents([{ hex: 'abc123', metres: 16000 }], 15000, undefined, true);
+const initial = alertEvents([{ hex: 'abc123' }]);
 assert.deepEqual(initial.events, []);
 const approaching = { hex: 'abc123', metres: 15000, squawk: '7700', categories: ['Cargo'] };
-const changed = alertEvents([approaching], 15000, initial.state, true);
-assert.equal(changed.events.length, 3);
+const changed = alertEvents([approaching], initial.state);
+assert.equal(changed.events.length, 1);
 assert.equal(changed.events[0].emergency, true);
-assert.deepEqual(changed.events.at(-1), { chimeOnly: true });
-assert.deepEqual(alertEvents([approaching], 15000, changed.state, true).events, []);
+assert.deepEqual(alertEvents([approaching], changed.state).events, []);
 
 const origin = { latitude: 0, longitude: 0 };
 const destination = { latitude: 4, longitude: 0 };

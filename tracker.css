@@ -1,8 +1,8 @@
-:root { color-scheme: dark; --hue: 214; --accent-hue: 210; --chroma: 38%; --tint: .42; --map-hue: 138deg; --map-saturation: 1.4; --map-contrast: 1.04; --invert: .92;
+:root { color-scheme: dark; --hue: 214; --accent-hue: 210; --chroma: 38%;
   --shell: hsl(var(--hue) var(--chroma) 8%); --panel: hsl(var(--hue) var(--chroma) 13%); --input: hsl(var(--hue) var(--chroma) 18%); --text: #eff5fb; --muted: #aab9c9; --border: hsl(var(--hue) 25% 29%); --accent: hsl(var(--accent-hue) 65% 72%); }
-:root[data-appearance="light"] { color-scheme: light; --invert: 0;
+:root[data-appearance="light"] { color-scheme: light;
   --shell: hsl(var(--hue) var(--chroma) 93%); --panel: hsl(var(--hue) var(--chroma) 98%); --input: hsl(var(--hue) var(--chroma) 94%); --text: #142437; --muted: #4e6377; --border: hsl(var(--hue) 25% 74%); --accent: hsl(var(--accent-hue) 75% 25%); }
-:root[data-theme="mono"] { --chroma: 0%; --tint: 0; --map-saturation: 0; --accent-hue: 214; }
+:root[data-theme="mono"] { --chroma: 0%; --accent-hue: 214; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--shell); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
@@ -20,8 +20,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; m
 button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .map-area { position: relative; min-height: 0; min-width: 0; overflow: hidden; isolation: isolate; border: 1px solid var(--border); border-radius: 14px; }
 #map { height: 100%; background: var(--shell); }
-.leaflet-tile-pane { filter: grayscale(1) invert(var(--invert)) sepia(var(--tint)) hue-rotate(var(--map-hue)) saturate(var(--map-saturation)) contrast(var(--map-contrast)); }
-:root[data-theme="standard"][data-appearance="light"] .leaflet-tile-pane { filter: grayscale(0) invert(0) sepia(0) hue-rotate(0deg) saturate(1) contrast(1); }
+.leaflet-tile-pane { filter: none; }
+:root[data-theme="mono"] .leaflet-tile-pane { filter: grayscale(1); }
 @media (prefers-reduced-motion: no-preference) {
   .leaflet-tile-pane { transition: filter 3s ease-in-out; }
   body, #detail, .route, .instrument, .map-clock, .flight-deck, dialog, button { transition: background-color 3s ease, border-color 3s ease, color 3s ease; }
@@ -173,11 +173,14 @@ dialog::backdrop { background: #03101bb3; }
 #aircraft-legend-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; margin: 12px 0; padding: 0; list-style: none; }
 #aircraft-legend-list li { display: flex; align-items: center; gap: 8px; padding: 4px; }
 #aircraft-legend-list svg { width: 28px; height: 28px; flex: none; }
+.unknown-aircraft-badge { fill: #071c30; stroke: #eff5fb; stroke-width: 1.2; }
+.unknown-aircraft-mark { fill: #fff; stroke: none; font: 700 9px/1 system-ui, sans-serif; text-anchor: middle; }
+:root[data-appearance="light"] .unknown-aircraft-badge { fill: #fff; stroke: #142437; }
+:root[data-appearance="light"] .unknown-aircraft-mark { fill: #142437; }
 .aircraft-legend-note { margin: 0; color: var(--muted); font-size: 12px; }
 .aircraft-legend-note span { color: var(--accent); }
 :root[data-colour-blind] { --accent: #a9caff; }
 :root[data-colour-blind][data-appearance="light"] { --accent: #174b9a; }
-:root[data-colour-blind] .leaflet-tile-pane { filter: grayscale(1) invert(var(--invert)) brightness(.94); }
 :root[data-colour-blind] .leaflet-rain-pane { filter: grayscale(1) sepia(1) hue-rotate(175deg) saturate(1.7); }
 :root[data-colour-blind] .aircraft-marker.military::after { color: #ffd172; }
 :root[data-colour-blind] .instrument.speed { --reading: #ffcf83; }

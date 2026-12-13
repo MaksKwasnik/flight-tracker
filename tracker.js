@@ -3,14 +3,14 @@ import { nearbyAircraft, alertEvents, focusOrder, routeMetrics, estimateFlightTi
 const byId = id => document.getElementById(id);
 const defaults = {
   radius: 8.04672, units: 'imperial', focusDefaultVersion: 1, locationVersion: 2, theme: 'standard', appearance: 'auto',
-  trails: true, rare: true, chime: false, colourBlind: true,
+  trails: true, colourBlind: true,
 };
 const switches = {
   'show-trails': 'trails',
 };
 let saved;
 try { saved = JSON.parse(localStorage.getItem('flighttracker.settings')); } catch { /* Use defaults. */ }
-let settings = { ...defaults, ...saved };
+let settings = { ...defaults, ...Object.fromEntries(Object.entries(saved ?? {}).filter(([key]) => Object.hasOwn(defaults, key))) };
 settings.colourBlind = true;
 if (saved && !saved.focusDefaultVersion) {
   settings.radius = defaults.radius;
@@ -46,7 +46,6 @@ let wheelFit;
 let wheelDelta = 0;
 let offset = 0;
 let logRefreshTimer;
-let audio;
 const trails = new Map();
 const aircraftMarkers = new Map();
 const trailSegments = new Map();
@@ -70,7 +69,9 @@ const headingLayer = L.layerGroup().addTo(map);
 new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(byId('map'));
 function aircraftSvg(plane, family) {
   const { path, width, length } = aircraftSymbol(plane, family);
-  return `<svg class="aircraft-icon aircraft-${family}" viewBox="-2 -2 36 36" aria-hidden="true"><path d="${path}" transform="translate(16 16) scale(${width} ${length}) translate(-16 -16)"/></svg>`;
+  const unknownBadge = family === 'generic'
+    ? '<circle class="unknown-aircraft-badge" cx="27" cy="8" r="6"/><text class="unknown-aircraft-mark" x="27" y="11">?</text>' : '';
+  return `<svg class="aircraft-icon aircraft-${family}" viewBox="-2 -2 36 36" aria-hidden="true"><path d="${path}" transform="translate(16 16) scale(${width} ${length}) translate(-16 -16)"/>${unknownBadge}</svg>`;
 }
 
 const aircraftLegend = byId('aircraft-legend');
@@ -319,20 +320,6 @@ function fillDistanceFields(values, system) {
   }
 }
 let draftUnits;
-let draftAlerts;
-const alertOptions = { 'rare-alerts': ['rare', 'Rare aircraft alerts'], chime: ['chime', 'Alert chime'] };
-function showAlertOption(id, enabled) {
-  const [key, label] = alertOptions[id];
-  const button = byId(id);
-  button.setAttribute('aria-pressed', String(enabled));
-  button.textContent = `${label}: ${enabled ? 'On' : 'Off'}`;
-}
-for (const [id, [key]] of Object.entries(alertOptions)) {
-  byId(id).onclick = () => {
-    draftAlerts[key] = !draftAlerts[key];
-    showAlertOption(id, draftAlerts[key]);
-  };
-}
 function readDistanceFields() {
   const factor = unitSets[draftUnits].kmPerUnit;
   return Object.fromEntries(radiusFields().map(([name, min, max, step]) => {
@@ -367,8 +354,6 @@ byId('settings-button').onclick = async () => {
   byId('theme').value = settings.theme;
   byId('appearance').value = settings.appearance;
   for (const [id, key] of Object.entries(switches)) byId(id).checked = settings[key];
-  draftAlerts = { rare: settings.rare, chime: settings.chime };
-  for (const [id, [key]] of Object.entries(alertOptions)) showAlertOption(id, draftAlerts[key]);
   dialog.showModal();
 };
 dialog.onclose = () => {
@@ -379,44 +364,21 @@ dialog.onclose = () => {
   const next = { ...settings, ...readDistanceFields(), units: draftUnits,
     theme: byId('theme').value, appearance: byId('appearance').value };
   for (const [id, key] of Object.entries(switches)) next[key] = byId(id).checked;
-  Object.assign(next, draftAlerts, { colourBlind: true });
-  if (next.chime) primeAudio();
+  next.colourBlind = true;
   const fit = next.radius !== settings.radius;
   settings = next;
   applySettings(fit);
 };
 
-function primeAudio() {
-  try {
-    audio ??= new AudioContext();
-    audio.resume().catch(() => {});
-  } catch { /* The banner remains available without audio. */ }
-}
-
 function alertUser(events) {
   if (!events.length) return;
-  const emergency = events.find(event => event.emergency);
-  const visible = events.filter(event => !event.chimeOnly);
-  const event = emergency ?? visible[0];
+  const event = events.find(item => item.emergency);
+  if (!event) return;
   const banner = byId('alert');
-  if (!emergency && !banner.hidden && banner.dataset.emergency === 'true') return;
-  if (event) {
-    banner.dataset.emergency = String(Boolean(emergency));
-    banner.textContent = event.message + (visible.length > 1 ? ` · +${visible.length - 1} more` : '');
-    banner.hidden = false;
-    alertUntil = Date.now() + (emergency ? 30_000 : 10_000);
-  }
-  if (!settings.chime) return;
-  primeAudio();
-  if (audio?.state !== 'running') return;
-  const tone = audio.createOscillator();
-  const gain = audio.createGain();
-  tone.frequency.value = emergency ? 740 : 540;
-  gain.gain.setValueAtTime(.12, audio.currentTime);
-  gain.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .4);
-  tone.connect(gain).connect(audio.destination);
-  tone.start();
-  tone.stop(audio.currentTime + .4);
+  banner.dataset.emergency = 'true';
+  banner.textContent = event.message;
+  banner.hidden = false;
+  alertUntil = Date.now() + 30_000;
 }
 
 const heading = plane => plane.true_heading ?? plane.mag_heading ?? plane.track;
@@ -470,7 +432,7 @@ function drawTrails(planes) {
     while (end && map.latLngToLayerPoint([track[end - 1].lat, track[end - 1].lon]).distanceTo(centre) < 20) end--;
     if (end < 2) continue;
     const family = aircraftShape(plane);
-    if (!colours.has(family)) colours.set(family, getComputedStyle(aircraftKey.querySelector(`.aircraft-${family}`)).fill);
+    if (!colours.has(family)) colours.set(family, getComputedStyle(aircraftLegend.querySelector(`.aircraft-${family}`)).fill);
     const colour = colours.get(family);
     const step = Math.max(1, Math.ceil((end - 1) / 8));
     for (let start = 0; start < end - 1; start += step) {
@@ -516,7 +478,7 @@ function render(updateAlerts = false) {
     byId('focus-dots').replaceChildren(...dots);
   }
   if (updateAlerts) {
-    const { state, events } = alertEvents(live.map(plane => withDistance.get(plane.hex) ?? plane), radius, previousAlerts, settings.rare);
+    const { state, events } = alertEvents(live.map(plane => withDistance.get(plane.hex) ?? plane), previousAlerts);
     previousAlerts = state;
     alertUser(events);
   }
