@@ -32,6 +32,7 @@ let previousAlerts;
 let alertUntil = 0;
 let detailsKey = '';
 let detailsVersion = 0;
+const routeAvailability = new Map();
 let detailPlane;
 let detailRoute;
 let weatherVersion = 0;
@@ -65,9 +66,17 @@ const headingLayer = L.layerGroup().addTo(map);
 new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(byId('map'));
 function aircraftSvg(plane, family) {
   const { path, width, length } = aircraftSymbol(plane, family);
-  const saucerDetails = family === 'generic'
+  const saucer = family === 'generic' && hasNoAirportCodes(plane);
+  const saucerDetails = saucer
     ? '<path class="ufo-rim" d="M5 20Q16 23 27 20"/><circle class="ufo-window" cx="11" cy="21" r="1"/><circle class="ufo-window" cx="16" cy="22" r="1"/><circle class="ufo-window" cx="21" cy="21" r="1"/>' : '';
-  return `<svg class="aircraft-icon aircraft-${family}" viewBox="-2 -2 36 36" aria-hidden="true"><path d="${path}" transform="translate(16 16) scale(${width} ${length}) translate(-16 -16)"/>${saucerDetails}</svg>`;
+  const silhouette = saucer ? '<path d="M4 19Q5 15 16 14Q27 15 28 19Q25 23 7 21Z"/>' : path;
+  return `<svg class="aircraft-icon aircraft-${family}" viewBox="-2 -2 36 36" aria-hidden="true"><path d="${silhouette}" transform="translate(16 16) scale(${width} ${length}) translate(-16 -16)"/>${saucerDetails}</svg>`;
+}
+
+function hasNoAirportCodes(plane) {
+  const noCode = value => !value || String(value).trim().toUpperCase() === 'N/A';
+  if (plane.departure !== undefined || plane.arrival !== undefined) return noCode(plane.departure) && noCode(plane.arrival);
+  return routeAvailability.get(plane.hex) === 'na';
 }
 
 const aircraftLegend = byId('aircraft-legend');
@@ -435,7 +444,14 @@ function drawTrails(planes) {
     while (end && map.latLngToLayerPoint([track[end - 1].lat, track[end - 1].lon]).distanceTo(centre) < 20) end--;
     if (end < 2) continue;
     const family = aircraftShape(plane);
-    if (!colours.has(family)) colours.set(family, getComputedStyle(aircraftLegend.querySelector(`.aircraft-${family}`)).fill);
+    if (!colours.has(family)) {
+      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      icon.classList.add('aircraft-icon', `aircraft-${family}`);
+      icon.hidden = true;
+      document.body.append(icon);
+      colours.set(family, getComputedStyle(icon).fill);
+      icon.remove();
+    }
     const colour = colours.get(family);
     const step = Math.max(1, Math.ceil((end - 1) / 8));
     for (let start = 0; start < end - 1; start += step) {
@@ -572,6 +588,7 @@ byId('detail').addEventListener('pointerup', event => {
 function showPhoto(container, photo, onReady, onError) {
   container.hidden = !photo || Boolean(onReady);
   if (!photo) return;
+  container.classList.toggle('ufo-photo', photo.ufo === true);
   container.href = photo.link;
   const source = photo.license ? `Open original photo and licence details (${photo.license})` : 'Open original photo';
   container.title = [photo.caption, source].filter(Boolean).join(' · ');
@@ -623,6 +640,17 @@ async function showAircraftPhoto(plane, version, onLivery) {
     if (/\b(livery|retro|special scheme)\b/i.test(photo.caption || '')) onLivery(photo.caption);
   }, showType);
   else showType();
+}
+
+function showUfoPhoto(version) {
+  if (version !== detailsVersion) return;
+  const container = byId('photo');
+  byId('photo-status').textContent = '';
+  showPhoto(container, {
+    thumbnail: './ufo-easter-egg.jpeg', link: './ufo-easter-egg.jpeg',
+    caption: 'A little easter egg', photographer: 'Flighttracker', ufo: true,
+  });
+  syncMedia();
 }
 
 function setLogo(code) {
@@ -732,6 +760,7 @@ function updateDetails(plane) {
   byId('photo').hidden = byId('logo').hidden = true;
   syncMedia();
   if (!plane) return;
+  const family = aircraftShape(plane);
   const setIdentity = airline => {
     byId('identity').textContent = [plane.description || plane.model, airline,
       byId('identity').title ? 'Special livery photo' : ''].filter(Boolean).join(' · ');
@@ -746,11 +775,37 @@ function updateDetails(plane) {
     ], { duration: 260, easing: 'cubic-bezier(.2,.7,.2,1)' });
   }
   setLogo(callsign.slice(0, 3));
+  let photoStarted = false;
+  const loadPhoto = ufo => {
+    if (photoStarted) return;
+    photoStarted = true;
+    if (ufo) showUfoPhoto(version);
+    else showAircraftPhoto(plane, version, caption => {
+      byId('identity').title = caption;
+      setIdentity(airline);
+    });
+  };
+  if (family === 'generic' && plane.departure !== undefined && plane.arrival !== undefined) {
+    if (hasNoAirportCodes(plane)) loadPhoto(true);
+    else loadPhoto(false);
+  } else if (family !== 'generic') loadPhoto(false);
   if (callsign) api('route', { callsign }).then(route => {
     if (detailsVersion !== version) return;
     if (!route) {
+      if (family === 'generic') {
+        routeAvailability.set(plane.hex, 'na');
+        render();
+        loadPhoto(true);
+      }
       byId('route-status').textContent = 'Route unavailable';
       return;
+    }
+    const airportCode = airport => airport?.iata_code || airport?.icao_code;
+    const hasRoute = Boolean(airportCode(route.origin) && airportCode(route.destination));
+    if (family === 'generic') {
+      routeAvailability.set(plane.hex, hasRoute ? 'available' : 'na');
+      render();
+      loadPhoto(!hasRoute);
     }
     airline = route.airline?.name || airline;
     setIdentity(airline);
@@ -758,11 +813,18 @@ function updateDetails(plane) {
     detailRoute = route;
     updateRouteProgress();
     if (route.airline?.icao) setLogo(route.airline.icao);
-  }).catch(() => { if (detailsVersion === version) byId('route-status').textContent = 'Route unavailable'; });
-  showAircraftPhoto(plane, version, caption => {
-    byId('identity').title = caption;
-    setIdentity(airline);
+  }).catch(() => {
+    if (detailsVersion !== version) return;
+    byId('route-status').textContent = 'Route unavailable';
+    if (family === 'generic') loadPhoto(false);
   });
+  if (!callsign) {
+    if (family === 'generic') {
+      routeAvailability.set(plane.hex, 'na');
+      render();
+      loadPhoto(true);
+    } else loadPhoto(false);
+  }
 }
 
 async function refresh() {

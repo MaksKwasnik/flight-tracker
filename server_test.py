@@ -30,11 +30,34 @@ class SightingsTest(unittest.TestCase):
             self.assertIn(f"byId('{control}').on", script)
 
     def test_preview_includes_one_non_military_ufo_easter_egg(self):
-        aircraft, _ = preview.sample(0)
+        aircraft, routes = preview.sample(0)
         saucers = [plane for plane in aircraft if plane["description"] == "Unidentified flying object"]
         self.assertEqual(len(saucers), 1)
         self.assertFalse(saucers[0]["model"])
+        self.assertIsNone(saucers[0]["departure"])
+        self.assertIsNone(saucers[0]["arrival"])
+        self.assertIsNone(routes.get(saucers[0]["flight"]))
         self.assertNotIn("Military", saucers[0]["categories"])
+        ordinary = next(plane for plane in aircraft if plane["model"])
+        self.assertTrue(ordinary["departure"])
+        self.assertTrue(ordinary["arrival"])
+        self.assertIsNotNone(routes.get(ordinary["flight"]))
+
+    def test_ufo_image_and_trail_colour_work_without_legend_entry(self):
+        script = (server.APP / "tracker.js").read_text(encoding="utf-8")
+        self.assertIn("getComputedStyle(icon).fill", script)
+        self.assertNotIn("aircraftLegend.querySelector(`.aircraft-${family}`)", script)
+        with server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler) as http:
+            thread = threading.Thread(target=http.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with urlopen(f"http://127.0.0.1:{http.server_port}/flighttracker/ufo-easter-egg.jpeg") as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.headers.get_content_type(), "image/jpeg")
+                    self.assertGreater(len(response.read()), 1000)
+            finally:
+                http.shutdown()
+                thread.join()
 
     def test_frontend_routes_serve_all_javascript_modules(self):
         with server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler) as http:

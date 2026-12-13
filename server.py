@@ -595,7 +595,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             files = {
                 "/flighttracker/": APP / "index.html",
-                **{f"/flighttracker/{n}": APP / n for n in ("tracker.js", "aircraft.js", "solar.js", "tracker.css")},
+                **{f"/flighttracker/{n}": APP / n for n in ("tracker.js", "aircraft.js", "solar.js", "tracker.css", "ufo-easter-egg.jpeg")},
                 **{f"/javascript/leaflet/{n}": LEAFLET / n for n in ("leaflet.js", "leaflet.css")},
             }
             if path.path == "/":

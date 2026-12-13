@@ -44,12 +44,15 @@ def sample(elapsed):
                 "lon": start + (end - start) * progress, "seen_pos": 0,
                 "track": 90 if direction > 0 else 270, "gs": speed,
                 "alt_baro": altitude, "baro_rate": rate,
+                "departure": None if not model else "SIM",
+                "arrival": None if not model else code,
                 "categories": ["Military"] if model in {"EUFI", "B2", "B52", "H47"} else [],
             })
-            routes[callsign] = {
-                "origin": {"iata_code": "SIM", "municipality": "Demo origin", "latitude": lat, "longitude": start},
-                "destination": {"iata_code": code, "municipality": city, "latitude": lat, "longitude": end},
-            }
+            if model:
+                routes[callsign] = {
+                    "origin": {"iata_code": "SIM", "municipality": "Demo origin", "latitude": lat, "longitude": start},
+                    "destination": {"iata_code": code, "municipality": city, "latitude": lat, "longitude": end},
+                }
     return aircraft, routes
 
 

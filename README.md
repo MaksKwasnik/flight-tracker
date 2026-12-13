@@ -14,7 +14,7 @@ Run `python -B preview.py` and open [Flighttracker preview](http://127.0.0.1:876
 ```sh
 app="$HOME/.local/share/flighttracker/app"
 mkdir -p "$app" "$HOME/.config/systemd/user"
-install -m 644 server.py index.html tracker.css tracker.js aircraft.js solar.js "$app/"
+install -m 644 server.py index.html tracker.css tracker.js aircraft.js solar.js ufo-easter-egg.jpeg "$app/"
 install -m 644 flighttracker.service "$HOME/.config/systemd/user/"
 python3 "$app/server.py" --import-aircraft
 systemctl --user daemon-reload
