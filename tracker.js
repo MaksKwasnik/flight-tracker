@@ -496,7 +496,7 @@ function render(updateAlerts = false) {
     const point = [plane.lat, plane.lon];
     const family = aircraftShape(plane);
     const military = isMilitary(plane, family);
-    const className = ['aircraft-marker', plane.metres <= radius ? 'in-focus' : '', military ? 'military' : ''].filter(Boolean).join(' ');
+    const className = ['aircraft-marker', plane.metres <= radius ? 'in-focus' : ''].filter(Boolean).join(' ');
     const svg = aircraftSvg(plane, family);
     const label = [title(plane), aircraftType(plane), aircraftFamilies[family].label, military ? 'Military' : '']
       .filter(Boolean).join(' · ');
@@ -515,7 +515,6 @@ function render(updateAlerts = false) {
     if (previous.lat !== plane.lat || previous.lng !== plane.lon) marker.setLatLng(point);
     const element = marker.getElement();
     element.classList.toggle('in-focus', plane.metres <= radius);
-    element.classList.toggle('military', military);
     if (entry.svg !== svg) {
       element.innerHTML = svg;
       entry.svg = svg;

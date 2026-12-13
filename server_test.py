@@ -18,11 +18,14 @@ class SightingsTest(unittest.TestCase):
     def test_settings_are_applied_without_a_save_button(self):
         html = (server.APP / "index.html").read_text(encoding="utf-8")
         script = (server.APP / "tracker.js").read_text(encoding="utf-8")
+        styles = (server.APP / "tracker.css").read_text(encoding="utf-8")
         self.assertNotIn("Save settings", html)
         self.assertIn('<option value="auto">Automatic</option>', html)
         self.assertNotIn("Automatic (sunlight)", html)
         self.assertIn("filter(([family]) => family !== 'generic')", script)
         self.assertNotIn("unknown-aircraft-badge", script)
+        self.assertNotIn("★", html + styles)
+        self.assertIn("Tandem-rotor helicopter", (server.APP / "aircraft.js").read_text(encoding="utf-8"))
         for control in ("units", "radius-input", "theme", "appearance", "show-trails"):
             self.assertIn(f"byId('{control}').on", script)
 

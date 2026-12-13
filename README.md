@@ -34,9 +34,9 @@ The focus radius defaults to 5 miles with Imperial units. On the Pi it can be se
 
 Settings apply immediately. Automatic appearance switches between light and dark when the sun rises or sets at the detected location. Appearance changes fade over three seconds unless reduced motion is enabled. The Flight Log refreshes every 24 hours and lists aircraft detected inside the focus radius during the previous 24 hours.
 
-The interface uses a red-green colour-vision-friendly palette by default. Nearby aircraft have a thicker outline and dashed trails, military aircraft carry a star, and emergency squawks have a warning symbol.
+The interface uses a red-green colour-vision-friendly palette by default. Nearby aircraft have a thicker outline and dashed trails, and emergency squawks have a warning symbol.
 
-Map markers use colour-coded silhouettes for single-aisle jets, wide-body jets, turboprops, fighters, helicopters, gliders, oversize transports and bombers. Specific models such as the Beluga, Dreamlifter, Chinook, B-2 and B-52 have recognisable profiles. Other known designators use subtle variations of their family silhouette. The aircraft card names the category, and **Aircraft legend** in Settings lists the aircraft types alphabetically. The flying-saucer easter egg is omitted from the legend and appears in the demo preview. A star badge indicates a military aircraft.
+Map markers use colour-coded silhouettes for single-aisle jets, wide-body jets, turboprops, fighters, helicopters, gliders, oversize transports and bombers. Specific models such as the Beluga, Dreamlifter, B-2 and B-52 have recognisable profiles. Tandem-rotor helicopters, including Chinooks and other tandem designs, share one symbol. Other known designators use subtle variations of their family silhouette. The aircraft card names the category, and **Aircraft legend** in Settings lists the aircraft types alphabetically. The flying-saucer easter egg is omitted from the legend and appears in the demo preview.
 
 ## Start fullscreen at boot
 

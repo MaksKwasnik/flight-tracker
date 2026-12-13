@@ -2,10 +2,23 @@ export function aircraftType(plane) {
   return (plane.model || plane.t || '').trim().toUpperCase();
 }
 
+const tandemRotorTypes = new Set(['H21', 'H46', 'H47', 'CH46', 'CH47', 'HUP', 'V107', 'BV107', 'B234']);
+
+export function isTandemRotor(plane) {
+  const type = aircraftType(plane);
+  const description = `${plane.description || ''} ${plane.name || ''}`;
+  return tandemRotorTypes.has(type.replace(/[^A-Z0-9]/g, '')) ||
+    /\b(tandem[- ]rotor|double[- ]rotor|twin[- ]rotor)\b/i.test(description) ||
+    /\b(vertol\s*107|piasecki\s*h[- ]?21|sea knight|chinook)\b/i.test(description);
+}
+
+const tandemRotorPath = 'M16 3Q21 3 21 8V24Q21 29 16 29Q11 29 11 24V8Q11 3 16 3Z M3 5H29V8H3Z M3 24H29V27H3Z M6 1H9L24 12H21Z M6 20H9L24 31H21Z';
+
 export function aircraftShape(plane) {
   const type = aircraftType(plane);
   const description = `${plane.description || ''} ${plane.name || ''}`;
   const category = String(plane.category || '').toUpperCase();
+  if (isTandemRotor(plane)) return 'helicopter';
   if (/^(A337|A3ST|BLCF|A124|A225|C5M)$/.test(type) || /\b(beluga|dreamlifter)\b/i.test(description)) return 'oversize';
   if (/^(B1|B2|B21|B52|TU95|T160)$/.test(type) || /\bbomber\b/i.test(description)) return 'bomber';
   if (category === 'B7' || /\b(satellite|spacecraft|space vehicle|orbiter)\b/i.test(description)) return 'satellite';
@@ -17,8 +30,8 @@ export function aircraftShape(plane) {
   if (category === 'B3' || /\b(parachute|skydiver|paraglider)\b/i.test(description)) return 'parachute';
   if (category === 'B4' || /\b(ultralight|microlight|hang glider|paramotor|powered hang glider)\b/i.test(description)) return 'ultralight';
   if (category === 'B1' || /^(GLID|GLIM)$/.test(type) || /\b(glider|sailplane|motorglider)\b/i.test(description)) return 'glider';
-  if (category === 'A7' || /^(AS3[25]|AS50|AS55|A109|A119|A139|A169|A189|B06|B06T|B407|B412|B429|B505|EC[12345][035]|BK17|H47|H60|H64|H135|H145|H500|S61|S76|S92|R22|R44|R66|UHEL)$/.test(type) ||
-      /\b(helicopter|rotorcraft)\b/i.test(description)) return 'helicopter';
+  if (category === 'A7' || /^(AS3[25]|AS50|AS55|A109|A119|A139|A169|A189|B06|B06T|B407|B412|B429|B505|EC[12345][035]|BK17|H21|H46|H47|CH46|CH47|HUP|V107|BV107|B234|H60|H64|H135|H145|H500|S61|S76|S92|R22|R44|R66|UHEL)$/.test(type) ||
+      /\b(helicopter|rotorcraft|tandem[- ]rotor|double[- ]rotor)\b/i.test(description)) return 'helicopter';
   if (/^(EUFI|RFAL|JAS39|SB39|TOR|F4|F5|F14|F15|F16|F18|F22|F35|FA18|MIG(21|23|25|29|31)|SU(27|30|33|35|57))$/.test(type)) return 'fighter';
   if (/^(C25[AC]|C510|C525|C550|C560|C56X|C68A|C700|CL30|E50P|E55P|FA[57]X|GALX|GLF[34567]|GLEX|G280|LJ[356]|PC24|PRM1|SF50|WW24)$/.test(type) ||
       /\b(business jet|corporate jet|citation|learjet|gulfstream|falcon 7x|challenger 6|global express|phenom 300|praetor)\b/i.test(description)) return 'business';
@@ -63,7 +76,6 @@ const modelSilhouettes = {
   A388: 'M16 0Q21 2 21 8V12L32 18V23L21 19L19 26L26 29V31L16 30L6 31V29L13 26L11 19L0 23V18L11 12V8Q11 2 16 0Z M3 14H6V20H3Z M7 12H10V19H7Z M22 12H25V19H22Z M26 14H29V20H26Z',
   F16: 'M16 1L19 10V14L28 20V24L19 22L18 26L24 28V31L16 29L8 31V28L14 26L13 22L4 24V20L13 14V10Z',
   F35: 'M16 1L19 7L22 13L30 21L28 24L21 21L23 27L19 30L16 27L13 30L9 27L11 21L4 24L2 21L10 13L13 7Z',
-  H47: 'M16 3Q21 3 21 8V24Q21 29 16 29Q11 29 11 24V8Q11 3 16 3Z M3 5H29V8H3Z M3 24H29V27H3Z M6 1H9L24 12H21Z M6 20H9L24 31H21Z',
   A3ST: 'M16 2Q23 2 23 9Q23 15 20 19L31 22V25L20 23L18 27L25 28V30L16 29L7 30V28L14 27L12 23L1 25V22L12 19Q9 15 9 9Q9 2 16 2Z M5 17H9V23H5Z M23 17H27V23H23Z',
   BLCF: 'M16 0Q19 1 19 5Q23 8 22 13L32 19V23L22 20L19 26L25 29V31L16 29L7 31V29L13 26L10 20L0 23V19L10 13Q9 8 13 5Q13 1 16 0Z M3 15H6V21H3Z M7 13H10V19H7Z M22 13H25V19H22Z M26 15H29V21H26Z',
   B1: 'M16 1L18 5L20 13L30 25L30 27L20 23L18 26L25 29V31L16 29L7 31V29L14 26L12 23L2 27V25L12 13L14 5Z',
@@ -76,7 +88,7 @@ export const aircraftLegendModels = [
   { type: 'A388', label: 'Airbus A380' },
   { type: 'F16', label: 'F-16 Fighting Falcon' },
   { type: 'F35', label: 'F-35 Lightning II' },
-  { type: 'H47', label: 'Chinook helicopter' },
+  { type: 'H47', label: 'Tandem-rotor helicopter' },
   { type: 'A3ST', label: 'Airbus BelugaXL' },
   { type: 'BLCF', label: 'Boeing Dreamlifter' },
   { type: 'B1', label: 'B-1 Lancer' },
@@ -94,12 +106,13 @@ const modelProportions = {
 
 export function aircraftSymbol(plane, family = aircraftShape(plane)) {
   const type = aircraftType(plane);
-  const path = modelSilhouettes[type] ?? aircraftFamilies[family].path;
+  const tandemRotor = family === 'helicopter' && isTandemRotor(plane);
+  const path = tandemRotor ? tandemRotorPath : modelSilhouettes[type] ?? aircraftFamilies[family].path;
   // Types without a hand-drawn profile get a stable, subtle family variant.
   const designator = /^(?!ZZZZ$)[A-Z0-9]{2,4}$/.test(type) ? type : '';
   const seed = [...designator].reduce((value, letter) => value * 37 + letter.charCodeAt(0), 0);
   const [width, length] = modelProportions[type] ??
-    (modelSilhouettes[type] || !seed ? [1, 1] : [.9 + seed % 79 / 1000, .9 + Math.floor(seed / 79) % 89 / 1000]);
+    (tandemRotor || modelSilhouettes[type] || !seed ? [1, 1] : [.9 + seed % 79 / 1000, .9 + Math.floor(seed / 79) % 89 / 1000]);
   return { path, width, length };
 }
 
