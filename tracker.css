@@ -57,8 +57,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .aircraft-oversize { --aircraft-colour: #ff98d2; }
 .aircraft-bomber { --aircraft-colour: #ac88f7; }
 .aircraft-marker.military::after { content: "★"; position: absolute; right: -5px; bottom: -4px; width: 13px; color: #f5df85; text-shadow: 0 0 2px #101c2b, 0 0 3px #101c2b; text-align: center; font: 10px/13px system-ui, sans-serif; }
-#weather-legend { margin: 10px 0 0; font-size: 12px; }
-.layer-options { display: grid; gap: 8px; margin-top: 12px; }
 .flight-deck { position: absolute; z-index: 600; top: 36px; right: 22px; width: clamp(280px, 30vw, 365px); max-height: calc(100% - 116px); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); scrollbar-width: thin; scrollbar-color: var(--border) transparent; box-shadow: 0 12px 36px #01081080, inset 0 1px 0 #ffffff0a; }
 #detail { --card-muted: var(--muted); display: grid; align-content: start; gap: 16px; padding: 18px; color: var(--text); background: var(--panel); }
 #detail { touch-action: pan-y pinch-zoom; }
@@ -68,7 +66,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 #focus-dots button { display: grid; place-items: center; min-height: 32px; width: 25px; padding: 0; border: 0; background: transparent; }
 #focus-dots button::before { content: ""; width: 7px; height: 7px; border: 1px solid var(--muted); border-radius: 50%; }
 #focus-dots button[aria-current="true"]::before { width: 17px; border-radius: 5px; background: var(--accent); border-color: var(--accent); }
-.wind-canvas { position: absolute; top: 0; left: 0; pointer-events: none; opacity: .62; }
 .radar-sweep { --scan: 104 234 133; position: absolute; top: 0; left: 0; overflow: hidden; border-radius: 50%; background: radial-gradient(ellipse closest-side, rgb(var(--scan) / .14), rgb(var(--scan) / .09) 55%, transparent 100%); }
 .radar-sweep::before, .radar-sweep::after { content: ""; position: absolute; inset: 0; mask-image: radial-gradient(ellipse closest-side, #000 50%, transparent 100%); }
 .radar-sweep::before { background: repeating-radial-gradient(ellipse closest-side, transparent 0 29%, rgb(var(--scan) / .24) 29.5% 30%); }
@@ -124,9 +121,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 #photo { display: grid; gap: 4px; text-decoration: none; color: #c2faf1; }
 #photo img { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; object-fit: contain; border-radius: 8px; background: #0d1825; }
 #photo-status:empty { display: none; }
-#map-credits .leaflet-control-attribution { float: none; margin: 0; background: transparent; font: inherit; }
-#photo-credits { padding-left: 20px; overflow-wrap: anywhere; }
-#photo-credits li + li { margin-top: 10px; }
 :root[data-appearance="light"] #detail { --card-muted: #53687c; background: var(--panel); color: var(--text); }
 :root[data-appearance="light"] .route, :root[data-appearance="light"] .instrument { background: var(--input); border-color: var(--border); }
 :root[data-appearance="light"] .airport-code strong { color: #074f60; }
@@ -162,7 +156,6 @@ dialog::backdrop { background: #03101bb3; }
 #settings .checks label, .layer-options label { justify-content: start; display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
 .checks label:first-of-type { grid-column: 1 / -1; }
 .primary { background: var(--accent); color: var(--panel); border-color: var(--accent); }
-#counts { margin: 9px 0; color: var(--accent); }
 #sightings { display: grid; gap: 6px; }
 #sightings details { padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px; }
 .log-row { cursor: pointer; text-align: left; overflow-wrap: anywhere; }

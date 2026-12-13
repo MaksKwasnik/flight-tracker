@@ -3,7 +3,7 @@ import { nearbyAircraft, alertEvents, focusOrder, routeMetrics, estimateFlightTi
 const byId = id => document.getElementById(id);
 const defaults = {
   radius: 8.04672, units: 'imperial', focusDefaultVersion: 1, locationVersion: 2, theme: 'standard', appearance: 'auto',
-  weather: true, windFlow: false, trails: true, rare: true, chime: false, colourBlind: false,
+  trails: true, rare: true, chime: false, colourBlind: false,
 };
 const switches = {
   'show-trails': 'trails',
@@ -45,20 +45,15 @@ let radarFrame;
 let focusBounds;
 let wheelFit;
 let wheelDelta = 0;
-let windVersion = 0;
-let windTimer;
-let windCredited = false;
-let windFrame;
 let offset = 0;
+let logRefreshTimer;
 let audio;
 const trails = new Map();
 const aircraftMarkers = new Map();
 const trailSegments = new Map();
-const photoCredits = new WeakMap();
 const map = L.map('map', { preferCanvas: true, attributionControl: false, scrollWheelZoom: false, zoomControl: false }).setView(location.point, 10);
 L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
 L.control.zoom({ position: 'bottomleft' }).addTo(map);
-byId('map-credits').append(map.attributionControl.getContainer());
 map.createPane('rain').style.zIndex = '250';
 const sweepPane = map.createPane('sweep');
 sweepPane.style.zIndex = '390';
@@ -66,14 +61,6 @@ sweepPane.style.pointerEvents = 'none';
 const sweep = L.DomUtil.create('div', 'radar-sweep', sweepPane);
 sweep.setAttribute('aria-hidden', 'true');
 sweep.hidden = true;
-const windPane = map.createPane('wind');
-windPane.style.zIndex = '420';
-windPane.style.pointerEvents = 'none';
-const windCanvas = L.DomUtil.create('canvas', 'wind-canvas', windPane);
-windCanvas.setAttribute('aria-hidden', 'true');
-windCanvas.hidden = true;
-const windContext = windCanvas.getContext('2d');
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
 }).addTo(map);
@@ -90,31 +77,6 @@ function aircraftSvg(plane, family) {
 const aircraftKey = byId('aircraft-key');
 const optionsMenu = byId('options');
 byId('options-button').onclick = () => optionsMenu.showModal();
-byId('credits-button').onclick = () => {
-  optionsMenu.close();
-  const list = byId('photo-credits');
-  list.replaceChildren();
-  const seen = new Set();
-  for (const container of document.querySelectorAll('a')) {
-    const photo = photoCredits.get(container);
-    if (!photo || container.hidden || seen.has(photo.link)) continue;
-    seen.add(photo.link);
-    const item = document.createElement('li');
-    const link = document.createElement('a');
-    link.href = photo.link;
-    link.target = '_blank';
-    link.rel = 'noopener';
-    link.textContent = `${photo.caption || 'Aircraft photo'} · © ${photo.photographer}${photo.license ? ` · ${photo.license}` : ''}`;
-    item.append(link);
-    list.append(item);
-  }
-  if (!list.children.length) {
-    const item = document.createElement('li');
-    item.textContent = 'Photo credits appear here when photos are loaded.';
-    list.append(item);
-  }
-  byId('credits').showModal();
-};
 byId('aircraft-key-button').onclick = () => aircraftKey.showModal();
 for (const [family, { label, example }] of Object.entries(aircraftFamilies)) {
   const item = document.createElement('li');
@@ -221,161 +183,13 @@ function showClock() {
   if (Date.now() > alertUntil) byId('alert').hidden = true;
 }
 
-function stopWindDrawing() {
-  cancelAnimationFrame(windFrame);
-  windCanvas.hidden = true;
-}
-
-function drawWind(samples, centreLon) {
-  stopWindDrawing();
-  if (!samples.length || !windContext) return;
-  const { x: width, y: height } = map.getSize();
-  if (!width || !height) return;
-  const anchors = samples.map(([lat, lon, speed, from]) => {
-    const point = map.latLngToContainerPoint([lat, lon + 360 * Math.round((centreLon - lon) / 360)]);
-    const angle = from * Math.PI / 180;
-    return { x: point.x, y: point.y, u: -Math.sin(angle) * speed, v: Math.cos(angle) * speed };
-  });
-  // Cache the wind field once per map/weather update, rather than weighting
-  // every weather sample for every particle on every animation frame.
-  const spacing = 32, columns = Math.ceil(width / spacing) + 1;
-  const rows = Math.ceil(height / spacing) + 1;
-  const field = Array.from({ length: rows * columns }, (_, index) => {
-    const x = index % columns * spacing, y = Math.floor(index / columns) * spacing;
-    let total = 0, u = 0, v = 0;
-    for (const sample of anchors) {
-      const weight = 1 / (300 + (x - sample.x) ** 2 + (y - sample.y) ** 2);
-      total += weight;
-      u += weight * sample.u;
-      v += weight * sample.v;
-    }
-    return { u: u / total, v: v / total };
-  });
-  const randomParticle = () => ({ x: Math.random() * width, y: Math.random() * height, life: (28 + Math.random() * 45) / 30 });
-  const count = Math.min(145, Math.max(30, Math.round(width * height / 5200)));
-  const particles = Array.from({ length: count }, randomParticle);
-  const resolution = .5;
-  windCanvas.style.width = `${width}px`;
-  windCanvas.style.height = `${height}px`;
-  windCanvas.width = Math.ceil(width * resolution);
-  windCanvas.height = Math.ceil(height * resolution);
-  L.DomUtil.setPosition(windCanvas, map.containerPointToLayerPoint([0, 0]));
-  windCanvas.hidden = false;
-  const ctx = windContext;
-  ctx.setTransform(resolution, 0, 0, resolution, 0, 0);
-  const windColours = settings.colourBlind ? ['#c6dcff', '#71acff', '#ffdb91'] : ['#d0edff', '#b7eadc', '#ffdfae'];
-  ctx.lineWidth = 1.65;
-  ctx.lineCap = 'round';
-  let last = 0;
-  function frame(now) {
-    const still = reducedMotion.matches;
-    if (document.hidden) {
-      last = 0;
-      windFrame = requestAnimationFrame(frame);
-      return;
-    }
-    const step = still ? .95 : Math.min(.1, last ? (now - last) / 1000 : 1 / 60);
-    last = now;
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.fillStyle = `rgba(0, 0, 0, ${1 - .88 ** (step * 30)})`;
-    ctx.fillRect(0, 0, width, height);
-    ctx.globalCompositeOperation = 'source-over';
-    const strokes = windColours.map(() => new Path2D());
-    for (const particle of particles) {
-      particle.life -= step;
-      if (particle.life <= 0 || particle.x < 0 || particle.y < 0 || particle.x >= width || particle.y >= height) {
-        Object.assign(particle, randomParticle());
-      }
-      const { x, y } = particle;
-      const column = Math.floor(x / spacing), row = Math.floor(y / spacing);
-      const dx = x / spacing - column, dy = y / spacing - row;
-      const a = field[row * columns + column], b = field[row * columns + column + 1];
-      const c = field[(row + 1) * columns + column], d = field[(row + 1) * columns + column + 1];
-      const blend = key => (a[key] * (1 - dx) + b[key] * dx) * (1 - dy) + (c[key] * (1 - dx) + d[key] * dx) * dy;
-      const u = blend('u'), v = blend('v');
-      const speed = Math.hypot(u, v);
-      if (speed < .5) continue;
-      const scale = Math.min(4, 85 / speed) * step;
-      particle.x += u * scale;
-      particle.y += v * scale;
-      const stroke = strokes[speed >= 22 ? 2 : speed >= 12 ? 1 : 0];
-      stroke.moveTo(x, y);
-      stroke.lineTo(particle.x, particle.y);
-    }
-    strokes.forEach((stroke, index) => {
-      ctx.strokeStyle = windColours[index];
-      ctx.stroke(stroke);
-    });
-    if (!still) windFrame = requestAnimationFrame(frame);
-  }
-  windFrame = requestAnimationFrame(frame);
-}
-
 async function showWeather() {
   const version = ++weatherVersion;
   const legend = byId('weather-legend');
-  const radar = settings.weather;
-  legend.hidden = !radar && !settings.windFlow;
-  if (!radar) {
-    rainLayer?.remove();
-    rainLayer = radarFrame = undefined;
-  }
-  if (legend.hidden) {
-    showWind();
-    legend.textContent = '';
-    return;
-  }
-  if (!legend.textContent) legend.textContent = 'Loading weather layers…';
-  const labels = await Promise.all([radar ? showRadar(version) : '', showWind()]);
-  if (version === weatherVersion) legend.textContent = labels.filter(Boolean).join(' · ');
+  legend.textContent = 'Loading precipitation radar';
+  const label = await showRadar(version);
+  if (version === weatherVersion) legend.textContent = label || 'Precipitation radar unavailable';
 }
-
-async function showWind() {
-  const version = ++windVersion;
-  if (!settings.windFlow) {
-    stopWindDrawing();
-    creditWind(false);
-    return '';
-  }
-  try {
-    const centre = map.getCenter().wrap();
-    const bounds = map.getBounds();
-    const data = await api('wind', { lat: centre.lat, lon: centre.lng,
-      dy: (bounds.getNorth() - bounds.getSouth()) / 5,
-      dx: Math.min(72, (bounds.getEast() - bounds.getWest()) / 5) });
-    if (version !== windVersion) return '';
-    const samples = data.samples ?? data;
-    creditWind(samples.length > 0 && !data.simulated);
-    drawWind(samples, map.getCenter().lng);
-    if (!samples.length) return 'Wind unavailable';
-    const nearest = samples.reduce((a, b) => map.distance(centre, b.slice(0, 2)) < map.distance(centre, a.slice(0, 2)) ? b : a);
-    return `${data.simulated ? 'Simulated wind' : 'Surface wind'} ${rounded(nearest[2] * units().speedFactor, ` ${units().speed}`)}`;
-  } catch {
-    if (version !== windVersion) return '';
-    stopWindDrawing();
-    creditWind(false);
-    return 'Wind unavailable';
-  }
-}
-
-function creditWind(show) {
-  if (windCredited === show) return;
-  const credit = '<a href="https://open-meteo.com/">Open-Meteo</a>';
-  if (show) map.attributionControl.addAttribution(credit);
-  else map.attributionControl.removeAttribution(credit);
-  windCredited = show;
-}
-
-map.on('movestart', () => {
-  ++windVersion;
-  stopWindDrawing();
-});
-map.on('moveend resize', () => {
-  if (!settings.windFlow) return;
-  clearTimeout(windTimer);
-  windTimer = setTimeout(showWeather, 300);
-});
-reducedMotion.addEventListener('change', showWeather);
 
 async function showRadar(version) {
   try {
@@ -400,19 +214,6 @@ async function showRadar(version) {
     return 'Radar unavailable';
   }
 }
-
-byId('weather-button').onclick = () => {
-  optionsMenu.close();
-  byId('show-radar').checked = settings.weather;
-  byId('show-wind-flow').checked = settings.windFlow;
-  byId('weather-options').showModal();
-};
-byId('weather-options').onchange = () => {
-  settings.weather = byId('show-radar').checked;
-  settings.windFlow = byId('show-wind-flow').checked;
-  localStorage.setItem('flighttracker.settings', JSON.stringify(settings));
-  showWeather();
-};
 
 function applySettings(fit = true) {
   document.documentElement.toggleAttribute('data-colour-blind', settings.colourBlind);
@@ -764,7 +565,6 @@ function showPhoto(container, photo, onReady, onError) {
   container.hidden = !photo || Boolean(onReady);
   if (!photo) return;
   container.href = photo.link;
-  photoCredits.set(container, photo);
   const source = photo.license ? `Open original photo and licence details (${photo.license})` : 'Open original photo';
   container.title = [photo.caption, source].filter(Boolean).join(' · ');
   container.setAttribute('aria-label', `${source} · © ${photo.photographer}`);
@@ -976,18 +776,16 @@ async function refresh() {
 const log = byId('log');
 async function showLog() {
   const page = offset;
-  byId('sightings').textContent = 'Loading sightings…';
+  byId('sightings').textContent = 'Loading flights…';
   byId('log-prev').disabled = byId('log-next').disabled = true;
   try {
     const since = Math.floor(Date.now() / 1000) - 86400;
-    const [counts, records] = await Promise.all([api('stats', { since }), api('log', { offset: page, since })]);
+    const [lat, lon] = location.point;
+    const records = await api('log', { offset: page, since, lat, lon, radius: settings.radius });
     if (offset !== page) return;
-    const summary = counts => `${counts.aircraft} aircraft · ${counts.registrations} registrations · ${counts.types} types · ${counts.operators} operators`;
-    byId('counts').replaceChildren(...[
-      `Last 24 hours · ${summary(counts.today)}`,
-    ].map(text => Object.assign(document.createElement('div'), { textContent: text })));
+    byId('log-scope').textContent = `Last 24 hours · within ${displayDistance(settings.radius)} of ${location.name}`;
     byId('sightings').replaceChildren();
-    if (!records.length) byId('sightings').textContent = 'No sightings on this page.';
+    if (!records.length) byId('sightings').textContent = 'No flights entered the focus area in the last 24 hours.';
     for (const record of records) {
       const row = document.createElement('details');
       const summary = document.createElement('summary');
@@ -1022,9 +820,12 @@ async function showLog() {
 byId('log-button').onclick = () => {
   optionsMenu.close();
   offset = 0;
+  clearInterval(logRefreshTimer);
+  logRefreshTimer = setInterval(() => { offset = 0; showLog(); }, 86400_000);
   log.showModal();
   showLog();
 };
+log.addEventListener('close', () => clearInterval(logRefreshTimer));
 byId('log-prev').onclick = () => { offset = Math.max(0, offset - 100); showLog(); };
 byId('log-next').onclick = () => { offset += 100; showLog(); };
 

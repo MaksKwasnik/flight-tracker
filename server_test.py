@@ -31,6 +31,25 @@ class SightingsTest(unittest.TestCase):
             self.assertEqual(server.detected_location(), {
                 "lat": 52.52, "lon": 13.41, "name": "Berlin, Berlin, Germany", "timezone": "Europe/Berlin"})
 
+    def test_flight_log_only_returns_aircraft_with_recent_positions_inside_roi(self):
+        with TemporaryDirectory() as temp, patch.object(server, "STATE", Path(temp)):
+            init()
+            with closing(server.connect()) as db, db:
+                planes = [
+                    {"hex": "inside1", "flight": "TEST01", "registration": "N-INSIDE", "model": "A320",
+                     "operator": "Example", "lat": 55.87, "lon": -4.25, "seen_pos": 0},
+                    {"hex": "outside", "flight": "TEST02", "registration": "N-OUTSIDE", "model": "B738",
+                     "operator": "Example", "lat": 56.1, "lon": -4.25, "seen_pos": 0},
+                ]
+                old = {"hex": "stale01", "flight": "TEST03", "registration": "N-STALE", "model": "A319",
+                       "operator": "Example", "lat": 55.87, "lon": -4.25, "seen_pos": 0}
+                server.record_feed(db, [old], 600)
+                server.record_feed(db, planes, 1200)
+                result = server.flight_log(db, 1000, 55.865, -4.257, 5, 0)
+                self.assertEqual([flight["hex"] for flight in result], ["inside1"])
+                self.assertEqual(result[0]["callsign"], "TEST01")
+
+
     def test_preview_location_api_passes_through_detected_location(self):
         location = {"lat": 55.86, "lon": -4.25, "name": "Glasgow", "timezone": "Europe/London"}
         with patch("server.detected_location", return_value=location):

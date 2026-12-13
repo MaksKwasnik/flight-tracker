@@ -66,10 +66,14 @@ class PreviewHandler(server.Handler):
         if action == "route":
             return routes.get(args.get("callsign"))
         if action == "log":
-            if int(args.get("offset", 0)) > 0:
-                return []
-            return [dict(plane, callsign=plane["flight"], first=now - 60 * index, last=now - 60 * index)
-                    for index, plane in enumerate(aircraft) if now - 60 * index >= int(args.get("since", 0))]
+            lat, lon = server.coordinates(args)
+            radius = float(args.get("radius", 8.04672))
+            since = int(args.get("since", now - 86400))
+            records = [dict(plane, callsign=plane["flight"], first=now - 60 * index, last=now - 60 * index)
+                       for index, plane in enumerate(aircraft)
+                       if now - 60 * index >= since and server.distance_km(lat, lon, plane["lat"], plane["lon"]) <= radius]
+            offset = max(0, int(args.get("offset", 0)))
+            return records[offset:offset + 100]
         if action == "stats":
             counts = {"aircraft": len(aircraft), "registrations": len(aircraft), "types": len(TRAFFIC), "operators": 1}
             return {"today": counts, "lifetime": counts, "newToday": len(aircraft)}

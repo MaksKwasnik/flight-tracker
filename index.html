@@ -13,6 +13,7 @@
       <div id="map" aria-label="Live aircraft map"></div>
       <span id="status" class="visually-hidden" role="status">Connecting to receiver…</span>
       <div class="map-clock"><strong id="location"></strong><time id="clock"></time></div>
+      <span id="weather-legend" class="visually-hidden" role="status" aria-live="polite"></span>
       <div class="map-actions">
         <button id="options-button" type="button" aria-label="Options" aria-haspopup="dialog"><span aria-hidden="true">⋯</span></button>
         <button id="desktop-button" type="button" aria-label="Back to desktop" title="Back to desktop" hidden>×</button>
@@ -82,19 +83,9 @@
   <dialog id="options" aria-labelledby="options-title">
     <form method="dialog" class="dialog-heading"><h2 id="options-title">Options</h2><button>Close</button></form>
     <nav class="option-list" aria-label="Tracker controls">
-      <button id="weather-button" type="button" aria-label="Weather" aria-haspopup="dialog">Weather</button>
-      <button id="log-button" type="button" aria-label="Spotter’s log" aria-haspopup="dialog">Spotter’s log</button>
+      <button id="log-button" type="button" aria-label="Flight Log" aria-haspopup="dialog">Flight Log</button>
       <button id="settings-button" type="button" aria-label="Settings" aria-haspopup="dialog">Settings</button>
-      <button id="credits-button" type="button" aria-haspopup="dialog">Credits</button>
     </nav>
-  </dialog>
-
-  <dialog id="credits" aria-labelledby="credits-title">
-    <form method="dialog" class="dialog-heading"><h2 id="credits-title">Credits</h2><button>Close</button></form>
-    <h3>Map and weather</h3>
-    <div id="map-credits"></div>
-    <h3>Aircraft photos</h3>
-    <ul id="photo-credits"></ul>
   </dialog>
 
   <dialog id="settings" aria-labelledby="settings-title">
@@ -124,8 +115,8 @@
   </dialog>
 
   <dialog id="log" aria-labelledby="log-title">
-    <form method="dialog" class="dialog-heading"><h2 id="log-title">Spotter’s log</h2><button>Close</button></form>
-    <div id="counts"></div>
+    <form method="dialog" class="dialog-heading"><h2 id="log-title">Flight Log</h2><button>Close</button></form>
+    <p id="log-scope" class="muted"></p>
     <div id="sightings"></div>
     <div id="log-pages"><button id="log-prev">Previous</button><button id="log-next">Next</button></div>
   </dialog>
@@ -136,14 +127,6 @@
     <p class="aircraft-key-note"><span aria-hidden="true">★</span> Star badge indicates military aircraft.</p>
   </dialog>
 
-  <dialog id="weather-options" aria-labelledby="weather-title">
-    <form method="dialog" class="dialog-heading"><h2 id="weather-title">Weather layers</h2><button>Done</button></form>
-    <div class="layer-options">
-      <label><input id="show-radar" type="checkbox"> Precipitation radar</label>
-      <label><input id="show-wind-flow" type="checkbox"> Surface wind flow</label>
-    </div>
-    <p id="weather-legend" class="muted" role="status" hidden></p>
-  </dialog>
   <script src="/javascript/leaflet/leaflet.js"></script>
   <script type="module" src="./tracker.js"></script>
 </body>

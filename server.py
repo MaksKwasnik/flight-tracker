@@ -170,6 +170,59 @@ def position(plane):
             and plane.get("seen_pos", 999) <= 15)
 
 
+def distance_km(lat1, lon1, lat2, lon2):
+    radians = math.pi / 180
+    dlat = (lat2 - lat1) * radians
+    dlon = ((lon2 - lon1 + 180) % 360 - 180) * radians
+    a = math.sin(dlat / 2) ** 2 + math.cos(lat1 * radians) * math.cos(lat2 * radians) * math.sin(dlon / 2) ** 2
+    return 12742 * math.asin(min(1, math.sqrt(a)))
+
+
+def flight_log(db, since, lat, lon, radius, offset=0):
+    lat, lon = float(lat), float(lon)
+    if not math.isfinite(lat) or not math.isfinite(lon) or abs(lat) > 90 or abs(lon) > 180:
+        raise ValueError("Invalid coordinates")
+    radius = float(radius)
+    if not math.isfinite(radius) or not 1 <= radius <= 150:
+        raise ValueError("Invalid ROI radius")
+    lat_delta = radius / 110.574
+    lon_delta = min(180, radius / (111.320 * max(.01, math.cos(math.radians(lat)))))
+    clauses = ["t.bucket >= ?", "t.lat BETWEEN ? AND ?"]
+    values = [int(since), round(max(-90, lat - lat_delta) * 100), round(min(90, lat + lat_delta) * 100)]
+    if lon_delta < 180:
+        west, east = ((lon - lon_delta + 180) % 360 - 180, (lon + lon_delta + 180) % 360 - 180)
+        if west <= east:
+            clauses.append("t.lon BETWEEN ? AND ?")
+            values.extend((round(west * 100), round(east * 100)))
+        else:
+            clauses.append("(t.lon >= ? OR t.lon <= ?)")
+            values.extend((round(west * 100), round(east * 100)))
+    rows = db.execute(f"""
+        SELECT t.hex, t.bucket, t.lat, t.lon, a.registration, a.model, a.operator
+        FROM traffic t JOIN aircraft a USING(hex)
+        WHERE {' AND '.join(clauses)}
+        ORDER BY t.bucket DESC
+    """, values)
+    flights = {}
+    for row in rows:
+        plane_lat, plane_lon = row["lat"] / 100, row["lon"] / 100
+        if distance_km(lat, lon, plane_lat, plane_lon) > radius:
+            continue
+        flight = flights.get(row["hex"])
+        if flight is None:
+            flight = flights[row["hex"]] = {"hex": row["hex"], "first": row["bucket"], "last": row["bucket"],
+                "registration": row["registration"], "model": row["model"], "operator": row["operator"]}
+        else:
+            flight["first"] = min(flight["first"], row["bucket"])
+            flight["last"] = max(flight["last"], row["bucket"])
+    result = sorted(flights.values(), key=lambda flight: flight["last"], reverse=True)
+    for flight in result:
+        match = db.execute("SELECT callsign FROM sightings WHERE hex=? AND last>=? ORDER BY last DESC LIMIT 1",
+                           (flight["hex"], int(since))).fetchone()
+        flight["callsign"] = match["callsign"] if match else ""
+    return result[max(0, int(offset)):max(0, int(offset)) + 100]
+
+
 def enrich(plane, record, airline=None):
     for key, fallback in (("registration", "r"), ("model", "t"), ("description", "desc"), ("operator", "ownOp")):
         plane[key] = (record[key] if record else None) or plane.get(fallback) or ""
@@ -583,11 +636,8 @@ class Handler(BaseHTTPRequestHandler):
             if action == "stats":
                 return stats(db, int(args["since"]))
             if action == "log":
-                return [dict(row) for row in db.execute("""
-                    SELECT sightings.hex, sightings.first, sightings.last, callsign, registration, model, operator
-                    FROM sightings JOIN aircraft USING(hex) WHERE sightings.last >= ?
-                    ORDER BY sightings.last DESC LIMIT 100 OFFSET ?
-                    """, (int(args.get("since", time.time() - 86400)), max(0, int(args.get("offset", 0)))))]
+                return flight_log(db, int(args.get("since", time.time() - 86400)), args["lat"], args["lon"],
+                                  args.get("radius", 8.04672), args.get("offset", 0))
             if action == "heat":
                 return [list(row) for row in db.execute("""
                     SELECT lat/100.0, lon/100.0, count(*) FROM traffic WHERE bucket >= ?
