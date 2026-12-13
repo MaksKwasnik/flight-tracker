@@ -1,12 +1,8 @@
 import { nearbyAircraft, alertEvents, focusOrder, routeMetrics, estimateFlightTimes, aircraftFamilies, aircraftShape, aircraftSymbol, aircraftType, isMilitary } from './aircraft.js';
 
 const byId = id => document.getElementById(id);
-const presets = {
-  glasgow: { name: 'Glasgow', point: [55.86515, -4.25763], zone: 'Europe/London' },
-  sveta: { name: 'Sveta Nedelja', point: [45.79833, 15.78056], zone: 'Europe/Zagreb' },
-};
 const defaults = {
-  place: 'glasgow', radius: 8.04672, units: 'imperial', focusDefaultVersion: 1, theme: 'standard', appearance: 'auto',
+  radius: 8.04672, units: 'imperial', focusDefaultVersion: 1, locationVersion: 2, theme: 'standard', appearance: 'auto',
   weather: true, windFlow: false, trails: true, rare: true, chime: false, colourBlind: false,
 };
 const switches = {
@@ -21,19 +17,18 @@ if (saved && !saved.focusDefaultVersion) {
   settings.radius = defaults.radius;
   settings.units = defaults.units;
 }
-// Keep the closest preset when upgrading from coordinate-based settings.
-if (Array.isArray(saved?.point) && saved.point.length === 2 && saved.point.every(Number.isFinite)) {
-  settings.place = Object.keys(presets).reduce((best, key) => {
-    const distance = name => presets[name].point.reduce((sum, value, i) => sum + (value - saved.point[i]) ** 2, 0);
-    return distance(key) < distance(best) ? key : best;
-  }, 'glasgow');
-}
-if (!Object.hasOwn(presets, settings.place)) settings.place = defaults.place;
-delete settings.point;
 if (!saved?.appearance && settings.theme === 'day') settings.appearance = 'light';
 if (!saved?.appearance && settings.theme === 'night') settings.appearance = 'dark';
 if (!Array.from(byId('theme').options).some(option => option.value === settings.theme)) settings.theme = defaults.theme;
-let location = locationFor(settings);
+let lastLocation;
+try {
+  const cached = JSON.parse(localStorage.getItem('flighttracker.location'));
+  if (cached && Number.isFinite(cached.lat) && Number.isFinite(cached.lon) &&
+      Math.abs(cached.lat) <= 90 && Math.abs(cached.lon) <= 180) {
+    lastLocation = { name: cached.name || 'Last known location', point: [cached.lat, cached.lon], zone: cached.timezone || 'UTC' };
+  }
+} catch { /* Look up the location from the server. */ }
+let location = lastLocation ?? { name: 'Finding location…', point: [0, 0], zone: 'UTC' };
 let live = [];
 let preview = false;
 let selected = null;
@@ -61,7 +56,8 @@ const aircraftMarkers = new Map();
 const trailSegments = new Map();
 const photoCredits = new WeakMap();
 const map = L.map('map', { preferCanvas: true, attributionControl: false, scrollWheelZoom: false }).setView(location.point, 10);
-L.control.attribution({ position: 'topright', prefix: false }).addTo(map);
+L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
+L.control.zoom({ position: 'bottomleft' }).addTo(map);
 byId('map-credits').append(map.attributionControl.getContainer());
 map.createPane('rain').style.zIndex = '250';
 const sweepPane = map.createPane('sweep');
@@ -86,15 +82,6 @@ const paths = L.layerGroup().addTo(map);
 const markers = L.layerGroup().addTo(map);
 const headingLayer = L.layerGroup().addTo(map);
 new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(byId('map'));
-const compass = L.control({ position: 'bottomleft' });
-compass.onAdd = () => {
-  const label = L.DomUtil.create('div', 'compass');
-  label.setAttribute('role', 'img');
-  label.setAttribute('aria-label', 'Compass rose, north is up');
-  label.innerHTML = '<span aria-hidden="true">N</span><span aria-hidden="true">E</span><span aria-hidden="true">S</span><span aria-hidden="true">W</span><i aria-hidden="true"></i>';
-  return label;
-};
-compass.addTo(map);
 function aircraftSvg(plane, family) {
   const { path, width, length } = aircraftSymbol(plane, family);
   return `<svg class="aircraft-icon aircraft-${family}" viewBox="-2 -2 36 36" aria-hidden="true"><path d="${path}" transform="translate(16 16) scale(${width} ${length}) translate(-16 -16)"/></svg>`;
@@ -136,8 +123,24 @@ for (const [family, { label, example }] of Object.entries(aircraftFamilies)) {
   byId('aircraft-key-list').append(item);
 }
 
-function locationFor(config) {
-  return presets[config.place] ?? presets.glasgow;
+async function useAutomaticLocation() {
+  try {
+    const found = await api('location');
+    if (!found || !Number.isFinite(found.lat) || !Number.isFinite(found.lon)) throw new Error('Location lookup unavailable');
+    const next = { name: found.name || 'Detected location', point: [found.lat, found.lon], zone: found.timezone || 'UTC' };
+    const changed = location.point.some((value, index) => Math.abs(value - next.point[index]) > 0.01);
+    location = next;
+    localStorage.setItem('flighttracker.location', JSON.stringify({ lat: found.lat, lon: found.lon, name: next.name, timezone: next.zone }));
+    byId('location').textContent = location.name;
+    if (changed) { focusAircraft = []; selected = null; showRadius(true); render(); }
+    showClock();
+    showWeather();
+  } catch {
+    if (!lastLocation) {
+      location.name = 'Location unavailable';
+      byId('location').textContent = location.name;
+    }
+  }
 }
 
 async function api(endpoint, args = {}) {
@@ -412,12 +415,6 @@ byId('weather-options').onchange = () => {
 };
 
 function applySettings(fit = true) {
-  const nextLocation = locationFor(settings);
-  if (location.point.some((value, index) => value !== nextLocation.point[index])) {
-    focusAircraft = [];
-    selected = null;
-  }
-  location = nextLocation;
   document.documentElement.toggleAttribute('data-colour-blind', settings.colourBlind);
   byId('location').textContent = location.name;
   localStorage.setItem('flighttracker.settings', JSON.stringify(settings));
@@ -522,7 +519,6 @@ byId('units').onchange = () => {
 byId('settings-button').onclick = () => {
   optionsMenu.close();
   dialog.returnValue = '';
-  byId('place').value = settings.place;
   draftUnits = Object.hasOwn(unitSets, settings.units) ? settings.units : 'metric';
   byId('units').value = draftUnits;
   fillDistanceFields(settings, draftUnits);
@@ -536,12 +532,11 @@ dialog.onclose = () => {
     showClock();
     return;
   }
-  const place = byId('place').value;
-  const next = { ...settings, ...readDistanceFields(), place, units: draftUnits,
+  const next = { ...settings, ...readDistanceFields(), units: draftUnits,
     theme: byId('theme').value, appearance: byId('appearance').value };
   for (const [id, key] of Object.entries(switches)) next[key] = byId(id).checked;
   if (next.chime) primeAudio();
-  const fit = place !== settings.place || next.radius !== settings.radius;
+  const fit = next.radius !== settings.radius;
   settings = next;
   applySettings(fit);
 };
@@ -1034,6 +1029,7 @@ byId('log-prev').onclick = () => { offset = Math.max(0, offset - 100); showLog()
 byId('log-next').onclick = () => { offset += 100; showLog(); };
 
 applySettings();
+useAutomaticLocation();
 refresh();
 setInterval(showClock, 1000);
 setInterval(showWeather, 5 * 60_000);

@@ -14,6 +14,15 @@ from unittest.mock import patch
 
 
 class SightingsTest(unittest.TestCase):
+    def test_detected_location_uses_valid_ip_location_and_timezone(self):
+        response = {"latitude": 55.86, "longitude": -4.25, "city": "Glasgow",
+                    "region": "Scotland", "country_name": "United Kingdom", "timezone": "Europe/London"}
+        with patch("server.provider", return_value=response):
+            self.assertEqual(server.detected_location(), {
+                "lat": 55.86, "lon": -4.25, "name": "Glasgow, Scotland, United Kingdom", "timezone": "Europe/London"})
+        with patch("server.provider", return_value={"latitude": 95, "longitude": 200}):
+            self.assertIsNone(server.detected_location())
+
     def test_photo_without_angle_metadata_is_not_discarded(self):
         photo = {"thumbnail": {"src": "https://t.plnspttrs.net/example.jpg"},
                  "link": "https://www.planespotters.net/photo/123/example", "photographer": "Example"}

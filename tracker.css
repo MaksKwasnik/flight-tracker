@@ -32,7 +32,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 #map .leaflet-control-attribution { margin: 4px 6px 0 46px; border-radius: 4px; }
 #map .leaflet-control-attribution a, a { color: var(--accent); }
 #alert, .map-clock { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 6px 10px; }
-.map-actions { position: absolute; z-index: 500; right: 10px; bottom: 10px; display: flex; align-items: stretch; gap: 6px; }
+.map-actions { position: absolute; z-index: 500; right: 10px; top: 10px; display: flex; align-items: stretch; gap: 6px; }
 .map-clock { display: grid; align-content: center; gap: 3px; line-height: 1.25; box-shadow: 0 3px 12px #0002; }
 .map-clock strong { font-size: 12px; }
 #options-button { display: grid; place-items: center; width: 46px; min-height: 44px; padding: 0; font-size: 26px; line-height: 1; background: var(--panel); }
@@ -57,17 +57,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .aircraft-oversize { --aircraft-colour: #ff98d2; }
 .aircraft-bomber { --aircraft-colour: #ac88f7; }
 .aircraft-marker.military::after { content: "★"; position: absolute; right: -5px; bottom: -4px; width: 13px; color: #f5df85; text-shadow: 0 0 2px #101c2b, 0 0 3px #101c2b; text-align: center; font: 10px/13px system-ui, sans-serif; }
-.compass { position: relative; width: 65px; height: 65px; border: 1px solid var(--border); border-radius: 50%; background: var(--panel); color: var(--text); box-shadow: 0 2px 7px #00111b66; font: 700 10px/1 system-ui, sans-serif; }
-.compass::before { content: ""; position: absolute; inset: 13px; border: 1px solid var(--border); border-radius: 50%; }
-.compass span, .compass i { position: absolute; }
-.compass span:nth-child(1) { top: 3px; left: 50%; transform: translateX(-50%); color: var(--accent); }
-.compass span:nth-child(2) { right: 4px; top: 50%; transform: translateY(-50%); }
-.compass span:nth-child(3) { bottom: 3px; left: 50%; transform: translateX(-50%); }
-.compass span:nth-child(4) { left: 3px; top: 50%; transform: translateY(-50%); }
-.compass i { inset: 16px 21px; background: linear-gradient(to bottom, var(--accent) 50%, var(--muted) 50%); clip-path: polygon(50% 0, 68% 36%, 100% 50%, 68% 64%, 50% 100%, 32% 64%, 0 50%, 32% 36%); }
 #weather-legend { margin: 10px 0 0; font-size: 12px; }
 .layer-options { display: grid; gap: 8px; margin-top: 12px; }
-.flight-deck { position: absolute; z-index: 600; top: 36px; right: 22px; width: clamp(280px, 30vw, 365px); max-height: calc(100% - 116px); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); scrollbar-width: thin; scrollbar-color: var(--border) transparent; box-shadow: 0 12px 36px #01081080, inset 0 1px 0 #ffffff0a; }
+.flight-deck { position: absolute; z-index: 600; top: 68px; right: 22px; width: clamp(280px, 30vw, 365px); max-height: calc(100% - 148px); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); scrollbar-width: thin; scrollbar-color: var(--border) transparent; box-shadow: 0 12px 36px #01081080, inset 0 1px 0 #ffffff0a; }
 #detail { --card-muted: var(--muted); display: grid; align-content: start; gap: 16px; padding: 18px; color: var(--text); background: var(--panel); }
 #detail { touch-action: pan-y pinch-zoom; }
 #focus-pages { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
@@ -201,10 +193,9 @@ dialog::backdrop { background: #03101bb3; }
 :root[data-colour-blind] #alert[data-emergency="true"]::before { content: "⚠ "; }
 @media (max-width: 620px) {
   main { padding: 8px; }
-  .flight-deck { right: 16px; top: 35px; width: min(320px, calc(100% - 68px)); max-height: min(52dvh, calc(100% - 108px)); }
+  .flight-deck { right: 16px; top: 68px; width: min(320px, calc(100% - 68px)); max-height: min(52dvh, calc(100% - 140px)); }
   #detail { gap: 8px; padding: 10px; }
   .route { margin-top: 8px; padding: 6px 8px; }
-  .compass { transform: scale(.84); transform-origin: bottom left; }
   #alert { bottom: 66px; }
 }
 
@@ -217,7 +208,7 @@ dialog { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 #focus-prev:disabled, #focus-next:disabled { opacity: .3; }
 #settings form > label { min-height: 40px; }
 @media (min-width: 621px) and (max-height: 600px) {
-  .flight-deck { top: 34px; max-height: calc(100% - 106px); width: clamp(280px, 32vw, 340px); }
+  .flight-deck { top: 68px; max-height: calc(100% - 140px); width: clamp(280px, 32vw, 340px); }
   #detail { gap: 10px; padding: 12px; }
   #focus-pages { padding-bottom: 6px; }
   #focus-pages > button { min-height: 32px; min-width: 34px; }

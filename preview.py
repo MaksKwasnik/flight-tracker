@@ -8,7 +8,7 @@ from urllib.request import urlretrieve
 import server
 
 
-CENTRES = [(55.86515, -4.25763, "GLA", "Glasgow"), (45.79833, 15.78056, "ZAG", "Zagreb")]
+CENTRES = [(55.86515, -4.25763, "DEMO", "Demo area")]
 TRAFFIC = [
     ("EUFI", "Eurofighter Typhoon", 400, 9400, 1200),
     ("B789", "Boeing 787-9", 380, 15400, 1600),
@@ -95,6 +95,9 @@ class PreviewHandler(server.Handler):
 
 
 if __name__ == "__main__":
+    detected = server.detected_location()
+    if detected:
+        CENTRES[:] = [(detected["lat"], detected["lon"], "HOME", detected["name"])]
     with tempfile.TemporaryDirectory(prefix="flighttracker-preview-") as folder:
         server.LEAFLET = Path(folder)
         for filename in ("leaflet.js", "leaflet.css"):

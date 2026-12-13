@@ -271,6 +271,19 @@ def provider(url, seconds):
     return external(url, int(time.time() // seconds))
 
 
+def detected_location():
+    data = provider("https://ipapi.co/json/", 21600)
+    if not isinstance(data, dict):
+        return None
+    lat, lon = data.get("latitude"), data.get("longitude")
+    if (not isinstance(lat, (int, float)) or not isinstance(lon, (int, float))
+            or not math.isfinite(lat) or not math.isfinite(lon)
+            or abs(lat) > 90 or abs(lon) > 180):
+        return None
+    name = ", ".join(part for part in (data.get("city"), data.get("region"), data.get("country_name")) if part)
+    return {"lat": lat, "lon": lon, "name": name or "Detected location", "timezone": data.get("timezone") or "UTC"}
+
+
 def coordinates(args):
     lat, lon = float(args["lat"]), float(args["lon"])
     if not math.isfinite(lat) or not math.isfinite(lon) or abs(lat) > 90 or abs(lon) > 180:
@@ -526,6 +539,8 @@ class Handler(BaseHTTPRequestHandler):
     def api(self, action, args):
         if action == "device":
             return {"available": self.local_device_request() and device_controls_available()}
+        if action == "location":
+            return detected_location()
         if action == "type-photo":
             return type_photo(args.get("type", ""), args.get("name", ""))
         if action == "live":

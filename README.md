@@ -1,10 +1,10 @@
 # Flight Tracker
 
-A Raspberry Pi display for aircraft received by a USB ADS-B radio. Choose **Glasgow** or **Sveta Nedelja** in **Settings** and choose a focus radius. The desktop preview and Pi share the same interface files.
+A Raspberry Pi display for aircraft received by a USB ADS-B radio. The app detects its approximate location from its internet connection. The desktop preview and Pi share the same interface files.
 
 ## Preview on a desktop
 
-Run `python -B preview.py` and open [Flighttracker preview](http://127.0.0.1:8766/flighttracker/). The preview uses simulated traffic around Glasgow and Zagreb. Click a plane to see its instruments and route progress. It uses the internet for Leaflet, map tiles, and weather, and runs without an ADS-B receiver or a sightings database.
+Run `python -B preview.py` and open [Flighttracker preview](http://127.0.0.1:8766/flighttracker/). The preview uses simulated traffic around the approximate location detected from your internet connection. Click a plane to see its instruments and route progress. It uses the internet for location lookup, Leaflet, map tiles, and weather, and runs without an ADS-B receiver or a sightings database.
 
 ## Run on the Pi
 
