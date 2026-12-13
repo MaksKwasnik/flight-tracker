@@ -183,7 +183,7 @@ def flight_log(db, since, lat, lon, radius, offset=0):
     if not math.isfinite(lat) or not math.isfinite(lon) or abs(lat) > 90 or abs(lon) > 180:
         raise ValueError("Invalid coordinates")
     radius = float(radius)
-    if not math.isfinite(radius) or not 1 <= radius <= 150:
+    if not math.isfinite(radius) or not 1 <= radius <= 1000:
         raise ValueError("Invalid ROI radius")
     lat_delta = radius / 110.574
     lon_delta = min(180, radius / (111.320 * max(.01, math.cos(math.radians(lat)))))
@@ -221,6 +221,13 @@ def flight_log(db, since, lat, lon, radius, offset=0):
                            (flight["hex"], int(since))).fetchone()
         flight["callsign"] = match["callsign"] if match else ""
     return result[max(0, int(offset)):max(0, int(offset)) + 100]
+
+
+def receiver_range(db, since, lat, lon):
+    """Return the furthest aircraft position received by this Pi since the given time."""
+    rows = db.execute("SELECT DISTINCT lat, lon FROM traffic WHERE bucket >= ?", (int(since),))
+    return max((distance_km(float(lat), float(lon), row["lat"] / 100, row["lon"] / 100)
+                for row in rows), default=0)
 
 
 def enrich(plane, record, airline=None):
@@ -397,15 +404,21 @@ def aircraft_airborne(*text):
                           " ".join(html.unescape(re.sub(r"<[^>]*>", "", item or "")) for item in text), re.I))
 
 
+def aircraft_interior(*text):
+    return bool(re.search(r"\b(?:cockpit|cabin|interior|inside the (?:plane|aircraft)|from inside the aircraft|view from (?:the )?(?:cabin|window)|window seat|wing(?:tip|let)?|sharklet|wing and winglet|jet engine|landing gear|aircraft antenna)\b",
+                          " ".join(html.unescape(re.sub(r"<[^>]*>", "", item or "")) for item in text), re.I))
+
+
 def photo_lookup(addr, registration, portrait=False):
     with closing(connect()) as db:
         saved = db.execute("SELECT photo FROM photos WHERE hex=? AND registration=?", (addr, registration)).fetchone()
     fallback = None
     if saved:
         cached = json.loads(saved["photo"])
-        if not portrait or aircraft_portrait(cached.get("caption")):
+        if not aircraft_interior(cached.get("caption")) and (not portrait or aircraft_portrait(cached.get("caption"))):
             return cached
-        fallback = cached
+        if not aircraft_interior(cached.get("caption")):
+            fallback = cached
     route = f"reg/{registration}" if registration else f"hex/{addr}"
     data = provider(f"https://api.planespotters.net/pub/photos/{route}", 3600)
     photos = data.get("photos", []) if isinstance(data, dict) else []
@@ -414,6 +427,8 @@ def photo_lookup(addr, registration, portrait=False):
         thumbnail = (photo.get("thumbnail_large") or photo.get("thumbnail", {})).get("src", "")
         link = photo.get("link", "")
         caption = photo.get("caption") or photo.get("description") or ""
+        if aircraft_interior(caption):
+            continue
         if (urlsplit(thumbnail).scheme == "https" and urlsplit(thumbnail).hostname in
                 {"cdn.planespotters.net", "t.plnspttrs.net", "cdn.plnspttrs.net"}
                 and urlsplit(link).scheme == "https" and urlsplit(link).hostname in {"www.planespotters.net", "planespotters.net"}
@@ -479,9 +494,11 @@ def commons_photo(registration, portrait=False, model_name="", family=""):
                 continue
             if model_name:
                 scene = f"{title} {description} {categories}"
+                if aircraft_interior(title, description):
+                    continue
                 if re.search(r"\b(parked|taxiing|apron|terminal|hangar|at gate|static display|museum|stored)\b", scene, re.I):
                     continue
-                if re.search(r"\b(airport|aerodrome)\b", scene, re.I) and not aircraft_airborne(scene):
+                if re.search(r"\b(airport|aerodrome)\b", scene, re.I) and not aircraft_airborne(title, description):
                     continue
             if portrait and not aircraft_portrait(title, description, categories.replace("|", " ")):
                 continue
@@ -497,7 +514,7 @@ def commons_photo(registration, portrait=False, model_name="", family=""):
                     and urlsplit(link).scheme == "https" and urlsplit(link).hostname == "commons.wikimedia.org"):
                 reference = {"thumbnail": thumbnail, "link": link, "photographer": artist[:140], "license": license_name,
                              "caption": title.removeprefix("File:").rsplit(".", 1)[0]}
-                candidates.append(((aircraft_airborne(title, description, categories), width * height), reference))
+                candidates.append(((aircraft_airborne(title, description), width * height), reference))
     return max(candidates, key=lambda item: item[0])[1] if candidates else None
 
 
@@ -509,6 +526,7 @@ TYPE_PHOTOS = {
     "A321": ("d3", "BMI_Airbus_A321.jpg", "David Ingham from Bury, Lancashire, England", "CC BY-SA 2.0"),
     "ASK21": ("69", "044_Glider_Schleicher_ASK_21_in_cloudy_conditions_in_Innsbruck%2C_Austria.jpg", "Marek Ślusarczyk (Tupungato)", "CC BY 3.0"),
     "A337": ("b9", "Airbus_A330-743L_Beluga_XL.jpg", "Samson Ng . D201@EAL", "CC BY-SA 4.0"),
+    "A3ST": ("b9", "Airbus_A330-743L_Beluga_XL.jpg", "Samson Ng . D201@EAL", "CC BY-SA 4.0"),
     "B2": ("f0", "Northrop_Grumman_B-2A_Spirit%2C_USA_-_Air_Force_AN2217961.jpg", "Oleg V. Belyakov - AirTeamImages", "CC BY-SA 3.0"),
     "B52": ("f9", "A_Boeing_B-52H_Stratofortress_in_flight_over_the_Persian_Gulf_%28190521-F-XN348-9173%29.jpg", "Senior Airman Keifer Bowes", "Public domain"),
     "H47": ("5b", "CH-47F_Chinook_PEO_AVN_DVIDS591778.jpg", "Mark Marcus", "Public domain"),
@@ -528,10 +546,12 @@ def type_photo(code, model_name, family=""):
         return photo
     if key in TYPE_PHOTOS:
         shard, file, photographer, license_name = TYPE_PHOTOS[key]
-        return {"thumbnail": f"https://thumb.wikimedia.org/wikipedia/commons/thumb/{shard[0]}/{shard}/{file}/900px-{file}",
+        return {"thumbnail": f"https://thumb.wikimedia.org/wikipedia/commons/thumb/{shard[0]}/{shard}/{file}/960px-{file}",
                 "link": f"https://commons.wikimedia.org/wiki/File:{file}",
                 "photographer": photographer, "license": license_name, "caption": file}
-    return None
+    return commons_photo(code, family=family) if family in {"light", "business", "regional", "narrowbody", "widebody",
+        "turboprop", "fighter", "helicopter", "glider", "oversize", "bomber", "airship", "balloon", "drone",
+        "satellite", "ground", "parachute", "ultralight", "generic"} else None
 
 
 def collect_photos():
@@ -637,6 +657,12 @@ class Handler(BaseHTTPRequestHandler):
             return {"available": self.local_device_request() and device_controls_available()}
         if action == "location":
             return detected_location()
+        if action == "receiver-range":
+            location = detected_location()
+            if not location:
+                return {"maxKm": 0}
+            with closing(connect()) as db:
+                return {"maxKm": receiver_range(db, time.time() - WEEK, location["lat"], location["lon"])}
         if action == "type-photo":
             return type_photo(args.get("type", ""), args.get("name", ""), args.get("family", ""))
         if action == "live":

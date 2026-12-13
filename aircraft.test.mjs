@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { nearbyAircraft, alertEvents, routeProgress, routeMetrics, estimateFlightTimes, focusOrder, aircraftShape, aircraftSymbol, isMilitary } from './aircraft.js';
+import { nearbyAircraft, alertEvents, routeProgress, routeMetrics, estimateFlightTimes, focusOrder, aircraftFamilies, aircraftShape, aircraftSymbol, isMilitary } from './aircraft.js';
 
 const planes = [
   { hex: 'far', lat: 3, lon: 0, seen_pos: 1 },
@@ -73,3 +73,4 @@ for (const [first, second] of [
 }
 assert.deepEqual(symbol(' a320 '), symbol('A320'));
 assert.deepEqual(symbol(''), symbol('ZZZZ'));
+assert.equal(symbol('ZZZZ').path, aircraftFamilies.generic.path);

@@ -23,7 +23,6 @@ TRAFFIC = [
     ("H47", "Boeing CH-47 Chinook", 120, 2300, 0),
 ]
 START = time.monotonic()
-PREVIEW_PHOTO = "G-EUUA_Airbus_A320-232_%28cn_1661%29_British_Airways._%2811490402103%29.jpg"
 
 
 def sample(elapsed):
@@ -90,12 +89,6 @@ class PreviewHandler(server.Handler):
                 for index, (lat, lon) in enumerate(server.wind_positions(args))
             ]}
         if action == "photo":
-            if args.get("registration") == "G-EUUA":
-                return {
-                    "thumbnail": f"https://thumb.wikimedia.org/wikipedia/commons/thumb/9/90/{PREVIEW_PHOTO}/330px-{PREVIEW_PHOTO}",
-                    "link": f"https://commons.wikimedia.org/wiki/File:{PREVIEW_PHOTO}",
-                    "photographer": "Andrew Thomas", "license": "CC BY-SA 2.0", "caption": "G-EUUA in flight",
-                }
             return None
         raise KeyError(action)
 

@@ -1,10 +1,8 @@
-:root { color-scheme: dark; --hue: 214; --accent-hue: 168; --chroma: 38%; --tint: .42; --map-hue: 138deg; --map-saturation: 1.4; --map-contrast: 1.04; --invert: .92;
+:root { color-scheme: dark; --hue: 214; --accent-hue: 210; --chroma: 38%; --tint: .42; --map-hue: 138deg; --map-saturation: 1.4; --map-contrast: 1.04; --invert: .92;
   --shell: hsl(var(--hue) var(--chroma) 8%); --panel: hsl(var(--hue) var(--chroma) 13%); --input: hsl(var(--hue) var(--chroma) 18%); --text: #eff5fb; --muted: #aab9c9; --border: hsl(var(--hue) 25% 29%); --accent: hsl(var(--accent-hue) 65% 72%); }
 :root[data-appearance="light"] { color-scheme: light; --invert: 0;
   --shell: hsl(var(--hue) var(--chroma) 93%); --panel: hsl(var(--hue) var(--chroma) 98%); --input: hsl(var(--hue) var(--chroma) 94%); --text: #142437; --muted: #4e6377; --border: hsl(var(--hue) 25% 74%); --accent: hsl(var(--accent-hue) 75% 25%); }
 :root[data-theme="mono"] { --chroma: 0%; --tint: 0; --map-saturation: 0; --accent-hue: 214; }
-:root[data-theme="tactical"] { --hue: 78; --accent-hue: 76; --tint: .56; --map-hue: 29deg; --map-saturation: 1.8; }
-:root[data-theme="blueprint"] { --hue: 208; --accent-hue: 205; --chroma: 60%; --tint: .65; --map-hue: 165deg; --map-saturation: 2.6; --map-contrast: 1.12; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--shell); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
@@ -48,24 +46,24 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .aircraft-marker { background: transparent; border: 0; }
 .aircraft-marker.in-focus .aircraft-icon { stroke-width: 3; }
 .aircraft-marker .aircraft-icon { filter: drop-shadow(0 1px 1px #081523b3); }
-.aircraft-light { --aircraft-colour: #b9d4f1; }
-.aircraft-business { --aircraft-colour: #9bd9d0; }
-.aircraft-regional { --aircraft-colour: #70c9f0; }
-.aircraft-narrowbody { --aircraft-colour: #6bd6ff; }
-.aircraft-widebody { --aircraft-colour: #7e9dff; }
-.aircraft-turboprop { --aircraft-colour: #84e3a3; }
-.aircraft-fighter { --aircraft-colour: #ffbc76; }
-.aircraft-helicopter { --aircraft-colour: #ffd36b; }
-.aircraft-glider { --aircraft-colour: #e2d0ff; }
-.aircraft-oversize { --aircraft-colour: #ff98d2; }
-.aircraft-bomber { --aircraft-colour: #ac88f7; }
-.aircraft-airship { --aircraft-colour: #f5a6d1; }
-.aircraft-balloon { --aircraft-colour: #ffd783; }
-.aircraft-drone { --aircraft-colour: #ffad75; }
-.aircraft-satellite { --aircraft-colour: #b8b4ff; }
-.aircraft-ground { --aircraft-colour: #9faab7; }
-.aircraft-ultralight { --aircraft-colour: #c1e99b; }
-.aircraft-parachute { --aircraft-colour: #ff9f96; }
+.aircraft-light { --aircraft-colour: #56b4e9; }
+.aircraft-business { --aircraft-colour: #cc79a7; }
+.aircraft-regional { --aircraft-colour: #0072b2; }
+.aircraft-narrowbody { --aircraft-colour: #009e73; }
+.aircraft-widebody { --aircraft-colour: #6a51a3; }
+.aircraft-turboprop { --aircraft-colour: #e69f00; }
+.aircraft-fighter { --aircraft-colour: #d28e2b; }
+.aircraft-helicopter { --aircraft-colour: #f0e442; }
+.aircraft-glider { --aircraft-colour: #4c78a8; }
+.aircraft-oversize { --aircraft-colour: #b279a2; }
+.aircraft-bomber { --aircraft-colour: #8064a2; }
+.aircraft-airship { --aircraft-colour: #cc79a7; }
+.aircraft-balloon { --aircraft-colour: #f0e442; }
+.aircraft-drone { --aircraft-colour: #56b4e9; }
+.aircraft-satellite { --aircraft-colour: #e69f00; }
+.aircraft-ground { --aircraft-colour: #aeb7c2; }
+.aircraft-ultralight { --aircraft-colour: #009e73; }
+.aircraft-parachute { --aircraft-colour: #0072b2; }
 .aircraft-marker.military::after { content: "★"; position: absolute; right: -5px; bottom: -4px; width: 13px; color: #f5df85; text-shadow: 0 0 2px #101c2b, 0 0 3px #101c2b; text-align: center; font: 10px/13px system-ui, sans-serif; }
 .flight-deck { position: absolute; z-index: 600; top: 36px; right: 22px; width: clamp(280px, 30vw, 365px); max-height: calc(100% - 116px); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); scrollbar-width: thin; scrollbar-color: var(--border) transparent; box-shadow: 0 12px 36px #01081080, inset 0 1px 0 #ffffff0a; }
 #detail { --card-muted: var(--muted); display: grid; align-content: start; gap: 16px; padding: 18px; color: var(--text); background: var(--panel); }
@@ -76,12 +74,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 #focus-dots button { display: grid; place-items: center; min-height: 32px; width: 25px; padding: 0; border: 0; background: transparent; }
 #focus-dots button::before { content: ""; width: 7px; height: 7px; border: 1px solid var(--muted); border-radius: 50%; }
 #focus-dots button[aria-current="true"]::before { width: 17px; border-radius: 5px; background: var(--accent); border-color: var(--accent); }
-.radar-sweep { --scan: 104 234 133; position: absolute; top: 0; left: 0; overflow: hidden; border-radius: 50%; background: radial-gradient(ellipse closest-side, rgb(var(--scan) / .14), rgb(var(--scan) / .09) 55%, transparent 100%); }
+.radar-sweep { --scan: 86 180 233; position: absolute; top: 0; left: 0; overflow: hidden; border-radius: 50%; background: radial-gradient(ellipse closest-side, rgb(var(--scan) / .14), rgb(var(--scan) / .09) 55%, transparent 100%); }
 .radar-sweep::before, .radar-sweep::after { content: ""; position: absolute; inset: 0; mask-image: radial-gradient(ellipse closest-side, #000 50%, transparent 100%); }
 .radar-sweep::before { background: repeating-radial-gradient(ellipse closest-side, transparent 0 29%, rgb(var(--scan) / .24) 29.5% 30%); }
 .radar-sweep::after { background: conic-gradient(transparent 0deg 300deg, rgb(var(--scan) / 0) 300deg, rgb(var(--scan) / .25) 358deg, rgb(var(--scan) / .88) 360deg); animation: radar-sweep 9s linear infinite; }
 :root[data-appearance="light"] .radar-sweep { --scan: 22 78 130; }
-:root[data-appearance="dark"]:is([data-theme="tactical"], [data-theme="neon"], [data-theme="blueprint"]) .radar-sweep { --scan: 255 206 118; }
 :root[data-colour-blind][data-appearance="dark"] .radar-sweep { --scan: 107 173 255; }
 :root[data-colour-blind][data-appearance="light"] .radar-sweep { --scan: 22 78 130; }
 @keyframes radar-sweep { to { transform: rotate(1turn); } }
@@ -163,6 +160,7 @@ dialog::backdrop { background: #03101bb3; }
 #settings input[type=number] { width: 82px; }
 .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; min-width: 0; margin: 0; padding: 8px 10px 10px; border: 1px solid var(--border); border-radius: 8px; }
 .checks legend { padding: 0 5px; color: var(--muted); font-size: 12px; font-weight: 650; }
+#settings .settings-toggle { min-height: 40px; text-align: left; }
 #settings .checks label, .layer-options label { justify-content: start; display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
 .checks label:first-of-type { grid-column: 1 / -1; }
 .primary { background: var(--accent); color: var(--panel); border-color: var(--accent); }
@@ -179,14 +177,6 @@ dialog::backdrop { background: #03101bb3; }
 :root[data-colour-blind][data-appearance="light"] { --accent: #174b9a; }
 :root[data-colour-blind] .leaflet-tile-pane { filter: grayscale(1) invert(var(--invert)) brightness(.94); }
 :root[data-colour-blind] .leaflet-rain-pane { filter: grayscale(1) sepia(1) hue-rotate(175deg) saturate(1.7); }
-:root[data-colour-blind] .aircraft-narrowbody { --aircraft-colour: #93d5ff; }
-:root[data-colour-blind] .aircraft-widebody { --aircraft-colour: #689dff; }
-:root[data-colour-blind] .aircraft-turboprop { --aircraft-colour: #b0eaf6; }
-:root[data-colour-blind] .aircraft-fighter { --aircraft-colour: #ffb46b; }
-:root[data-colour-blind] .aircraft-helicopter { --aircraft-colour: #ffe377; }
-:root[data-colour-blind] .aircraft-glider { --aircraft-colour: #f0eaff; }
-:root[data-colour-blind] .aircraft-oversize { --aircraft-colour: #e7bdf9; }
-:root[data-colour-blind] .aircraft-bomber { --aircraft-colour: #9e8cf8; }
 :root[data-colour-blind] .aircraft-marker.military::after { color: #ffd172; }
 :root[data-colour-blind] .instrument.speed { --reading: #ffcf83; }
 :root[data-colour-blind] .speed-dial::before { background: conic-gradient(from 270deg, #6a9ce8, #d6e6ff, #ffcf83 180deg, transparent 180deg); }

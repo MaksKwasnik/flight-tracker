@@ -49,6 +49,16 @@ class SightingsTest(unittest.TestCase):
                 self.assertEqual([flight["hex"] for flight in result], ["inside1"])
                 self.assertEqual(result[0]["callsign"], "TEST01")
 
+    def test_receiver_range_uses_only_positions_received_in_the_last_day(self):
+        with TemporaryDirectory() as temp, patch.object(server, "STATE", Path(temp)):
+            init()
+            with closing(server.connect()) as db, db:
+                server.record_feed(db, [{"hex": "near01", "flight": "NEAR", "registration": "N-NEAR",
+                    "model": "A320", "operator": "Example", "lat": 0, "lon": 0.5, "seen_pos": 0}], 950)
+                server.record_feed(db, [{"hex": "old001", "flight": "OLD", "registration": "N-OLD",
+                    "model": "A320", "operator": "Example", "lat": 0, "lon": 1, "seen_pos": 0}], 100)
+                self.assertAlmostEqual(server.receiver_range(db, 900, 0, 0), 55.66, delta=.2)
+
 
     def test_preview_location_api_passes_through_detected_location(self):
         location = {"lat": 55.86, "lon": -4.25, "name": "Glasgow", "timezone": "Europe/London"}
@@ -66,6 +76,24 @@ class SightingsTest(unittest.TestCase):
                 commons.assert_not_called()
             with patch("server.provider", return_value=None), patch("server.commons_photo", return_value=None):
                 self.assertEqual(server.photo_lookup("abcdef", "G-TEST", portrait=True), result)
+
+    def test_photo_lookup_rejects_wing_only_and_interior_photos(self):
+        photos = [{"thumbnail": {"src": f"https://t.plnspttrs.net/{name}.jpg"},
+                   "link": "https://www.planespotters.net/photo/123/example",
+                   "photographer": "Example", "caption": caption} for name, caption in [
+                       ("wing", "View from the cabin: wing and winglet"),
+                       ("exterior", "G-TEST in flight, side-on")]]
+        with TemporaryDirectory() as temp, patch.object(server, "STATE", Path(temp)):
+            init()
+            with patch("server.provider", return_value={"photos": photos}):
+                self.assertTrue(server.photo_lookup("abcdef", "G-TEST")["thumbnail"].endswith("/exterior.jpg"))
+        self.assertTrue(server.aircraft_interior("Photo taken from inside the aircraft showing winglet"))
+        self.assertTrue(server.aircraft_interior("Sharklet of an Airbus A320"))
+
+    def test_curated_beluga_thumbnail_uses_supported_wikimedia_size(self):
+        with patch("server.provider", return_value=None):
+            photo = server.type_photo("A337", "Airbus BelugaXL", "oversize")
+        self.assertIn("960px-Airbus_A330-743L_Beluga_XL.jpg", photo["thumbnail"])
 
     def test_photo_still_prefers_explicit_portrait_and_rejects_untrusted_hosts(self):
         photos = [{"thumbnail": {"src": url}, "link": "https://www.planespotters.net/photo/123/example",
@@ -98,9 +126,14 @@ class SightingsTest(unittest.TestCase):
             "1": image("File:Cessna 182.jpg"),
             "2": image("File:Cessna 172 at an airport.jpg"),
             "3": image("File:Cessna 172 line drawing.jpg"),
-            "4": image("File:Cessna 172 in flight.jpg"),
+            "4": image("File:Cessna 172 wing view from cabin.jpg"),
+            "5": image("File:Cessna 172 sharklet detail.jpg"),
+            "6": image("File:Cessna 172 in flight.jpg"),
         }}}):
             self.assertEqual(server.type_photo("C172", "Cessna 172")["caption"], "Cessna 172 in flight")
+
+    def test_preview_does_not_use_cabin_wing_photo_as_exact_registration_photo(self):
+        self.assertIsNone(preview.PreviewHandler.api(None, "photo", {"registration": "G-EUUA"}))
 
     def test_wind_overlay_preserves_grid_coordinates_and_skips_missing_data(self):
         sample = {"latitude": 1, "longitude": 2,

@@ -54,7 +54,7 @@ export const aircraftFamilies = {
   ground: { label: 'Ground vehicle', example: 'GND', path: 'M9 2H23L26 8V28Q26 30 24 30H8Q6 30 6 28V8ZM10 5V13H22V5ZM8 17H24V25H8ZM3 8H6V13H3ZM26 8H29V13H26ZM3 22H6V27H3ZM26 22H29V27H26Z' },
   ultralight: { label: 'Ultralight / hang glider', example: 'ULAC', path: 'M16 2L32 20L18 17L17 27L22 29V31L16 30L10 31V29L15 27L14 17L0 20ZM16 7L8 17L14 16ZM16 7L24 17L18 16Z' },
   parachute: { label: 'Parachute', example: 'PARA', path: 'M2 14C3 6 8 2 16 2S29 6 30 14L25 17L21 14L16 17L11 14L7 17ZM16 17V24M16 24L12 30M16 24L20 30M16 24L16 31' },
-  generic: { label: 'Other or unknown', example: '', path: 'M16 2Q18 3 18 7V12L29 19V22L18 19V25L22 28V30L16 28L10 30V28L14 25V19L3 22V19L14 12V7Q14 3 16 2Z' },
+  generic: { label: 'Other or unknown', example: '', path: 'M2 14C3 8 8 4 16 4S29 8 30 14Q30 17 25 18L23 22H9L7 18Q2 17 2 14ZM11 22V25H21V22ZM8 27H24V30H8Z' },
 };
 
 const modelSilhouettes = {

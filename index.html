@@ -94,14 +94,14 @@
       <p class="muted">Map location is detected automatically from this device’s internet connection.</p>
       <label>Units <select id="units"><option value="metric">Metric (km/h, metres)</option><option value="imperial">Imperial (knots, feet)</option></select></label>
       <label>Focus radius <span><input id="radius-input" type="number" step="any" required> <span id="radius-unit"></span></span></label>
-      <label>Map theme <select id="theme"><option value="standard">Standard</option><option value="mono">Monochrome</option><option value="tactical">Tactical</option><option value="blueprint">Blueprint</option></select></label>
+      <p id="receiver-range-note" class="muted" hidden></p>
+      <label>Map theme <select id="theme"><option value="standard">Standard</option><option value="mono">Monochrome</option></select></label>
       <label>Appearance <select id="appearance"><option value="auto">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <fieldset class="checks">
         <legend>Display and alerts</legend>
-        <label><input id="colour-blind" type="checkbox"> Red–green colour-blind mode</label>
         <label><input id="show-trails" type="checkbox"> Flight trails</label>
-        <label><input id="rare-alerts" type="checkbox"> Rare aircraft alerts</label>
-        <label><input id="chime" type="checkbox"> Alert chime</label>
+        <button id="rare-alerts" class="settings-toggle" type="button" aria-pressed="true">Rare aircraft alerts: On</button>
+        <button id="chime" class="settings-toggle" type="button" aria-pressed="false">Alert chime: Off</button>
       </fieldset>
       <button id="aircraft-key-button" type="button" aria-haspopup="dialog">Aircraft key</button>
       <button class="primary" value="save">Save settings</button>

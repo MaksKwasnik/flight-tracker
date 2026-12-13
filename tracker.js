@@ -3,16 +3,15 @@ import { nearbyAircraft, alertEvents, focusOrder, routeMetrics, estimateFlightTi
 const byId = id => document.getElementById(id);
 const defaults = {
   radius: 8.04672, units: 'imperial', focusDefaultVersion: 1, locationVersion: 2, theme: 'standard', appearance: 'auto',
-  trails: true, rare: true, chime: false, colourBlind: false,
+  trails: true, rare: true, chime: false, colourBlind: true,
 };
 const switches = {
   'show-trails': 'trails',
-  'colour-blind': 'colourBlind',
-  'rare-alerts': 'rare', chime: 'chime',
 };
 let saved;
 try { saved = JSON.parse(localStorage.getItem('flighttracker.settings')); } catch { /* Use defaults. */ }
 let settings = { ...defaults, ...saved };
+settings.colourBlind = true;
 if (saved && !saved.focusDefaultVersion) {
   settings.radius = defaults.radius;
   settings.units = defaults.units;
@@ -153,11 +152,13 @@ window.addEventListener('wheel', event => {
   if (Math.sign(delta) !== Math.sign(wheelDelta)) wheelDelta = 0;
   wheelDelta += delta;
   if (Math.abs(wheelDelta) < 40) return;
-  const step = -Math.sign(wheelDelta);
+  const direction = -Math.sign(wheelDelta);
   wheelDelta = 0;
   const { kmPerUnit } = units();
-  const min = 1, max = 150;
-  const radius = Math.max(min, Math.min(max, (Math.round(settings.radius / kmPerUnit) + step) * kmPerUnit));
+  const min = piReceiverMode() ? piRadiusMin : 1;
+  const max = piReceiverMode() ? piRadiusMax : 150;
+  const increment = piReceiverMode() ? piRadiusStep : kmPerUnit;
+  const radius = Math.max(min, Math.min(max, min + (Math.round((settings.radius - min) / increment) + direction) * increment));
   if (radius === settings.radius) return;
   settings.radius = radius;
   localStorage.setItem('flighttracker.settings', JSON.stringify(settings));
@@ -290,26 +291,49 @@ byId('desktop-button').onclick = () => controlDevice('exit');
 byId('shutdown-unit').onclick = () => controlDevice('shutdown');
 byId('theme').onchange = showClock;
 byId('appearance').onchange = showClock;
-const distanceFields = [['radius', 1, 150]];
+const piRadiusMin = 5 * unitSets.imperial.kmPerUnit;
+const piRadiusStep = 2.5 * unitSets.imperial.kmPerUnit;
+let piRadiusMax = piRadiusMin;
+function piReceiverMode() { return deviceControls && !preview; }
+function radiusFields() {
+  return [['radius', piReceiverMode() ? piRadiusMin : 1,
+    piReceiverMode() ? piRadiusMax : 150, piReceiverMode() ? piRadiusStep : null]];
+}
 function fillDistanceFields(values, system) {
   const { kmPerUnit, distance } = unitSets[system];
   const convert = km => Number((km / kmPerUnit).toFixed(2));
-  for (const [name, min, max] of distanceFields) {
+  for (const [name, min, max, step] of radiusFields()) {
     const input = byId(`${name}-input`);
     input.min = convert(min);
     input.max = convert(max);
-    input.value = convert(values[name]);
+    input.step = step ? convert(step) : 'any';
+    input.value = convert(Math.min(max, Math.max(min, values[name])));
     byId(`${name}-unit`).textContent = distance;
   }
 }
 let draftUnits;
+let draftAlerts;
+const alertOptions = { 'rare-alerts': ['rare', 'Rare aircraft alerts'], chime: ['chime', 'Alert chime'] };
+function showAlertOption(id, enabled) {
+  const [key, label] = alertOptions[id];
+  const button = byId(id);
+  button.setAttribute('aria-pressed', String(enabled));
+  button.textContent = `${label}: ${enabled ? 'On' : 'Off'}`;
+}
+for (const [id, [key]] of Object.entries(alertOptions)) {
+  byId(id).onclick = () => {
+    draftAlerts[key] = !draftAlerts[key];
+    showAlertOption(id, draftAlerts[key]);
+  };
+}
 function readDistanceFields() {
   const factor = unitSets[draftUnits].kmPerUnit;
-  return Object.fromEntries(distanceFields.map(([name, min, max]) => {
+  return Object.fromEntries(radiusFields().map(([name, min, max, step]) => {
     const value = byId(`${name}-input`).valueAsNumber;
     const original = settings[name];
-    const km = value === Number((original / factor).toFixed(2)) ? original : value * factor;
-    return [name, Number.isFinite(km) ? Math.min(max, Math.max(min, km)) : original];
+    const entered = value === Number((original / factor).toFixed(2)) ? original : value * factor;
+    const snapped = step ? min + Math.round((entered - min) / step) * step : entered;
+    return [name, Number.isFinite(snapped) ? Math.min(max, Math.max(min, snapped)) : original];
   }));
 }
 byId('units').onchange = () => {
@@ -317,15 +341,27 @@ byId('units').onchange = () => {
   draftUnits = byId('units').value;
   fillDistanceFields(distances, draftUnits);
 };
-byId('settings-button').onclick = () => {
+byId('settings-button').onclick = async () => {
   optionsMenu.close();
   dialog.returnValue = '';
+  byId('receiver-range-note').hidden = !piReceiverMode();
+  if (piReceiverMode()) {
+    try {
+      const range = await api('receiver-range');
+      if (Number.isFinite(range?.maxKm)) {
+        piRadiusMax = Math.max(piRadiusMin, Math.floor(range.maxKm / piRadiusStep) * piRadiusStep);
+      }
+    } catch { /* Keep the last range estimate if the receiver is temporarily offline. */ }
+    byId('receiver-range-note').textContent = 'Maximum uses the furthest aircraft received by this Pi in the past 7 days. Radius changes in 2.5 mi steps.';
+  }
   draftUnits = Object.hasOwn(unitSets, settings.units) ? settings.units : 'metric';
   byId('units').value = draftUnits;
   fillDistanceFields(settings, draftUnits);
   byId('theme').value = settings.theme;
   byId('appearance').value = settings.appearance;
   for (const [id, key] of Object.entries(switches)) byId(id).checked = settings[key];
+  draftAlerts = { rare: settings.rare, chime: settings.chime };
+  for (const [id, [key]] of Object.entries(alertOptions)) showAlertOption(id, draftAlerts[key]);
   dialog.showModal();
 };
 dialog.onclose = () => {
@@ -336,6 +372,7 @@ dialog.onclose = () => {
   const next = { ...settings, ...readDistanceFields(), units: draftUnits,
     theme: byId('theme').value, appearance: byId('appearance').value };
   for (const [id, key] of Object.entries(switches)) next[key] = byId(id).checked;
+  Object.assign(next, draftAlerts, { colourBlind: true });
   if (next.chime) primeAudio();
   const fit = next.radius !== settings.radius;
   settings = next;
@@ -569,7 +606,7 @@ function showPhoto(container, photo, onReady, onError) {
   container.title = [photo.caption, source].filter(Boolean).join(' · ');
   container.setAttribute('aria-label', `${source} · © ${photo.photographer}`);
   const image = container.querySelector('img');
-  image.referrerPolicy = 'no-referrer';
+  image.referrerPolicy = 'strict-origin-when-cross-origin';
   image.onload = onReady ? () => {
     container.hidden = false;
     onReady();
