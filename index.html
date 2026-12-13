@@ -103,7 +103,7 @@
         <button id="rare-alerts" class="settings-toggle" type="button" aria-pressed="true">Rare aircraft alerts: On</button>
         <button id="chime" class="settings-toggle" type="button" aria-pressed="false">Alert chime: Off</button>
       </fieldset>
-      <button id="aircraft-key-button" type="button" aria-haspopup="dialog">Aircraft key</button>
+      <button id="aircraft-legend-button" type="button" aria-haspopup="dialog">Aircraft legend</button>
       <button class="primary" value="save">Save settings</button>
       <fieldset id="device-controls" class="checks" hidden>
         <legend>Unit</legend>
@@ -116,15 +116,19 @@
 
   <dialog id="log" aria-labelledby="log-title">
     <form method="dialog" class="dialog-heading"><h2 id="log-title">Flight Log</h2><button>Close</button></form>
-    <p id="log-scope" class="muted"></p>
-    <div id="sightings"></div>
+    <div id="log-table-wrap">
+      <table id="flight-log-table">
+        <thead><tr><th>Date</th><th>Time</th><th>Registration</th><th>Departure code</th><th>Arrival code</th></tr></thead>
+        <tbody id="sightings"></tbody>
+      </table>
+    </div>
     <div id="log-pages"><button id="log-prev">Previous</button><button id="log-next">Next</button></div>
   </dialog>
 
-  <dialog id="aircraft-key" aria-labelledby="aircraft-key-title">
-    <form method="dialog" class="dialog-heading"><h2 id="aircraft-key-title">Aircraft key</h2><button>Close</button></form>
-    <ul id="aircraft-key-list"></ul>
-    <p class="aircraft-key-note"><span aria-hidden="true">★</span> Star badge indicates military aircraft.</p>
+  <dialog id="aircraft-legend" aria-labelledby="aircraft-legend-title">
+    <form method="dialog" class="dialog-heading"><h2 id="aircraft-legend-title">Aircraft legend</h2><button>Close</button></form>
+    <ul id="aircraft-legend-list"></ul>
+    <p class="aircraft-legend-note"><span aria-hidden="true">★</span> Star badge indicates military aircraft.</p>
   </dialog>
 
   <script src="/javascript/leaflet/leaflet.js"></script>

@@ -68,7 +68,8 @@ class PreviewHandler(server.Handler):
             lat, lon = server.coordinates(args)
             radius = float(args.get("radius", 8.04672))
             since = int(args.get("since", now - 86400))
-            records = [dict(plane, callsign=plane["flight"], first=now - 60 * index, last=now - 60 * index)
+            records = [{"registration": plane["registration"], "callsign": plane["flight"],
+                        "last": now - 60 * index}
                        for index, plane in enumerate(aircraft)
                        if now - 60 * index >= since and server.distance_km(lat, lon, plane["lat"], plane["lon"]) <= radius]
             offset = max(0, int(args.get("offset", 0)))

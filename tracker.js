@@ -1,4 +1,4 @@
-import { nearbyAircraft, alertEvents, focusOrder, routeMetrics, estimateFlightTimes, aircraftFamilies, aircraftShape, aircraftSymbol, aircraftType, isMilitary } from './aircraft.js';
+import { nearbyAircraft, alertEvents, focusOrder, routeMetrics, estimateFlightTimes, aircraftFamilies, aircraftLegendModels, aircraftShape, aircraftSymbol, aircraftType, isMilitary } from './aircraft.js';
 
 const byId = id => document.getElementById(id);
 const defaults = {
@@ -73,15 +73,22 @@ function aircraftSvg(plane, family) {
   return `<svg class="aircraft-icon aircraft-${family}" viewBox="-2 -2 36 36" aria-hidden="true"><path d="${path}" transform="translate(16 16) scale(${width} ${length}) translate(-16 -16)"/></svg>`;
 }
 
-const aircraftKey = byId('aircraft-key');
+const aircraftLegend = byId('aircraft-legend');
 const optionsMenu = byId('options');
 byId('options-button').onclick = () => optionsMenu.showModal();
-byId('aircraft-key-button').onclick = () => aircraftKey.showModal();
+byId('aircraft-legend-button').onclick = () => aircraftLegend.showModal();
 for (const [family, { label, example }] of Object.entries(aircraftFamilies)) {
   const item = document.createElement('li');
   item.insertAdjacentHTML('afterbegin', aircraftSvg({ model: example }, family));
   item.append(label);
-  byId('aircraft-key-list').append(item);
+  byId('aircraft-legend-list').append(item);
+}
+for (const { type, label } of aircraftLegendModels) {
+  const item = document.createElement('li');
+  const plane = { model: type };
+  item.insertAdjacentHTML('afterbegin', aircraftSvg(plane, aircraftShape(plane)));
+  item.append(label);
+  byId('aircraft-legend-list').append(item);
 }
 
 async function useAutomaticLocation() {
@@ -813,46 +820,61 @@ async function refresh() {
 const log = byId('log');
 async function showLog() {
   const page = offset;
-  byId('sightings').textContent = 'Loading flights…';
+  const sightings = byId('sightings');
+  const messageRow = message => {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 5;
+    cell.className = 'log-empty';
+    cell.textContent = message;
+    row.append(cell);
+    return row;
+  };
+  sightings.replaceChildren(messageRow('Loading flights…'));
   byId('log-prev').disabled = byId('log-next').disabled = true;
   try {
     const since = Math.floor(Date.now() / 1000) - 86400;
     const [lat, lon] = location.point;
     const records = await api('log', { offset: page, since, lat, lon, radius: settings.radius });
     if (offset !== page) return;
-    byId('log-scope').textContent = `Last 24 hours · within ${displayDistance(settings.radius)} of ${location.name}`;
-    byId('sightings').replaceChildren();
-    if (!records.length) byId('sightings').textContent = 'No flights entered the focus area in the last 24 hours.';
-    for (const record of records) {
-      const row = document.createElement('details');
-      const summary = document.createElement('summary');
-      summary.className = 'log-row';
-      const when = new Intl.DateTimeFormat('en-GB', { timeZone: location.zone, dateStyle: 'short', timeStyle: 'short' })
-        .format(new Date(record.last * 1000));
-      summary.textContent = [when, record.callsign || record.hex.toUpperCase(), record.registration, record.model, record.operator].filter(Boolean).join(' · ');
-      row.append(summary);
-      row.addEventListener('toggle', async () => {
-        if (!row.open || row.childElementCount > 1) return;
-        const link = document.createElement('a');
-        link.target = '_blank';
-        link.rel = 'noopener';
-        const image = document.createElement('img');
-        image.width = 144;
-        image.alt = 'Aircraft photo';
-        link.append(image);
-        const note = document.createElement('p');
-        note.textContent = 'Looking up photo…';
-        row.append(note, link);
-        link.hidden = true;
-        const photo = await api('photo', { hex: record.hex, registration: record.registration || '' }).catch(() => null);
-        note.textContent = photo ? '' : 'Photo unavailable';
-        showPhoto(link, photo);
+    sightings.replaceChildren();
+    if (!records.length) sightings.append(messageRow('No flights entered the focus area in the last 24 hours.'));
+    const dateFormat = new Intl.DateTimeFormat('en-GB', { timeZone: location.zone, dateStyle: 'medium' });
+    const timeFormat = new Intl.DateTimeFormat('en-GB', { timeZone: location.zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const rows = records.map(record => {
+      const row = document.createElement('tr');
+      const cells = [
+        dateFormat.format(new Date(record.last * 1000)),
+        timeFormat.format(new Date(record.last * 1000)),
+        record.registration || '—', '—', '—',
+      ].map(value => {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        return cell;
       });
-      byId('sightings').append(row);
-    }
+      row.append(...cells);
+      sightings.append(row);
+      return { record, row };
+    });
+    void fillLogAirportCodes(rows, page);
     byId('log-prev').disabled = page === 0;
     byId('log-next').disabled = records.length < 100;
-  } catch { byId('sightings').textContent = 'Log unavailable'; }
+  } catch {
+    sightings.replaceChildren(messageRow('Log unavailable'));
+  }
+}
+
+async function fillLogAirportCodes(rows, page) {
+  const entries = rows.filter(({ record }) => record.callsign);
+  for (let index = 0; index < entries.length; index += 4) {
+    await Promise.all(entries.slice(index, index + 4).map(async ({ record, row }) => {
+      const route = await api('route', { callsign: record.callsign }).catch(() => null);
+      if (offset !== page || !row.isConnected) return;
+      const airportCode = airport => airport?.iata_code || airport?.icao_code || '—';
+      row.cells[3].textContent = airportCode(route?.origin);
+      row.cells[4].textContent = airportCode(route?.destination);
+    }));
+  }
 }
 byId('log-button').onclick = () => {
   optionsMenu.close();

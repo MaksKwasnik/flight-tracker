@@ -70,6 +70,19 @@ const modelSilhouettes = {
   B52: 'M16 0Q18 1 18 5V11L32 20V23L18 17V25L24 28V31L16 29L8 31V28L14 25V17L0 23V20L14 11V5Q14 1 16 0Z M3 16H7V21H3Z M8 13H12V19H8Z M20 13H24V19H20Z M25 16H29V21H25Z',
 };
 
+export const aircraftLegendModels = [
+  { type: 'B738', label: 'Boeing 737-800' },
+  { type: 'B789', label: 'Boeing 787-9' },
+  { type: 'A388', label: 'Airbus A380' },
+  { type: 'F16', label: 'F-16 Fighting Falcon' },
+  { type: 'F35', label: 'F-35 Lightning II' },
+  { type: 'H47', label: 'Chinook helicopter' },
+  { type: 'A3ST', label: 'Airbus BelugaXL' },
+  { type: 'BLCF', label: 'Boeing Dreamlifter' },
+  { type: 'B1', label: 'B-1 Lancer' },
+  { type: 'B52', label: 'B-52 Stratofortress' },
+];
+
 // Width and length relative to the family icon for closely related variants.
 const modelProportions = {
   A319: [1, .84], A320: [1, .94], A321: [1, 1.02],

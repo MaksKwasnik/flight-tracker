@@ -198,7 +198,7 @@ def flight_log(db, since, lat, lon, radius, offset=0):
             clauses.append("(t.lon >= ? OR t.lon <= ?)")
             values.extend((round(west * 100), round(east * 100)))
     rows = db.execute(f"""
-        SELECT t.hex, t.bucket, t.lat, t.lon, a.registration, a.model, a.operator
+        SELECT t.hex, t.bucket, t.lat, t.lon, a.registration
         FROM traffic t JOIN aircraft a USING(hex)
         WHERE {' AND '.join(clauses)}
         ORDER BY t.bucket DESC
@@ -210,17 +210,18 @@ def flight_log(db, since, lat, lon, radius, offset=0):
             continue
         flight = flights.get(row["hex"])
         if flight is None:
-            flight = flights[row["hex"]] = {"hex": row["hex"], "first": row["bucket"], "last": row["bucket"],
-                "registration": row["registration"], "model": row["model"], "operator": row["operator"]}
+            flight = flights[row["hex"]] = {"hex": row["hex"], "last": row["bucket"],
+                "registration": row["registration"]}
         else:
-            flight["first"] = min(flight["first"], row["bucket"])
             flight["last"] = max(flight["last"], row["bucket"])
     result = sorted(flights.values(), key=lambda flight: flight["last"], reverse=True)
     for flight in result:
         match = db.execute("SELECT callsign FROM sightings WHERE hex=? AND last>=? ORDER BY last DESC LIMIT 1",
                            (flight["hex"], int(since))).fetchone()
         flight["callsign"] = match["callsign"] if match else ""
-    return result[max(0, int(offset)):max(0, int(offset)) + 100]
+    page = result[max(0, int(offset)):max(0, int(offset)) + 100]
+    return [{"last": flight["last"], "registration": flight["registration"], "callsign": flight["callsign"]}
+            for flight in page]
 
 
 def receiver_range(db, since, lat, lon):

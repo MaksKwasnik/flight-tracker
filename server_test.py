@@ -46,8 +46,7 @@ class SightingsTest(unittest.TestCase):
                 server.record_feed(db, [old], 600)
                 server.record_feed(db, planes, 1200)
                 result = server.flight_log(db, 1000, 55.865, -4.257, 5, 0)
-                self.assertEqual([flight["hex"] for flight in result], ["inside1"])
-                self.assertEqual(result[0]["callsign"], "TEST01")
+                self.assertEqual(result, [{"last": 1200, "registration": "N-INSIDE", "callsign": "TEST01"}])
 
     def test_receiver_range_uses_only_positions_received_in_the_last_day(self):
         with TemporaryDirectory() as temp, patch.object(server, "STATE", Path(temp)):

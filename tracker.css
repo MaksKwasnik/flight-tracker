@@ -164,15 +164,17 @@ dialog::backdrop { background: #03101bb3; }
 #settings .checks label, .layer-options label { justify-content: start; display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
 .checks label:first-of-type { grid-column: 1 / -1; }
 .primary { background: var(--accent); color: var(--panel); border-color: var(--accent); }
-#sightings { display: grid; gap: 6px; }
-#sightings details { padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px; }
-.log-row { cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+#log-table-wrap { max-width: 100%; overflow: auto; }
+#flight-log-table { width: 100%; min-width: 430px; border-collapse: collapse; font-size: 12px; }
+#flight-log-table th, #flight-log-table td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+#flight-log-table th { color: var(--muted); font-weight: 650; }
+#flight-log-table .log-empty { color: var(--muted); text-align: center; white-space: normal; }
 #log-pages { display: flex; justify-content: space-between; margin-top: 8px; }
-#aircraft-key-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; margin: 12px 0; padding: 0; list-style: none; }
-#aircraft-key-list li { display: flex; align-items: center; gap: 8px; padding: 4px; }
-#aircraft-key-list svg { width: 28px; height: 28px; flex: none; }
-.aircraft-key-note { margin: 0; color: var(--muted); font-size: 12px; }
-.aircraft-key-note span { color: var(--accent); }
+#aircraft-legend-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; margin: 12px 0; padding: 0; list-style: none; }
+#aircraft-legend-list li { display: flex; align-items: center; gap: 8px; padding: 4px; }
+#aircraft-legend-list svg { width: 28px; height: 28px; flex: none; }
+.aircraft-legend-note { margin: 0; color: var(--muted); font-size: 12px; }
+.aircraft-legend-note span { color: var(--accent); }
 :root[data-colour-blind] { --accent: #a9caff; }
 :root[data-colour-blind][data-appearance="light"] { --accent: #174b9a; }
 :root[data-colour-blind] .leaflet-tile-pane { filter: grayscale(1) invert(var(--invert)) brightness(.94); }
