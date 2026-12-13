@@ -392,6 +392,11 @@ def aircraft_portrait(*text):
                           " ".join(html.unescape(re.sub(r"<[^>]*>", "", item or "")) for item in text), re.I))
 
 
+def aircraft_airborne(*text):
+    return bool(re.search(r"\b(?:in[- ]flight|airborne|air[- ]to[- ]air|flying|en route|aircraft in flight)\b",
+                          " ".join(html.unescape(re.sub(r"<[^>]*>", "", item or "")) for item in text), re.I))
+
+
 def photo_lookup(addr, registration, portrait=False):
     with closing(connect()) as db:
         saved = db.execute("SELECT photo FROM photos WHERE hex=? AND registration=?", (addr, registration)).fetchone()
@@ -433,14 +438,30 @@ def photo_lookup(addr, registration, portrait=False):
     return reference
 
 
-def commons_photo(registration, portrait=False, model_name=""):
-    terms = [registration, model_name.upper()] if model_name else [registration]
-    search = " OR ".join(f'intitle:"{term}"' for term in terms)
+def commons_photo(registration, portrait=False, model_name="", family=""):
+    family_terms = {"light": "light aircraft in flight", "business": "business jet in flight",
+                    "regional": "regional airliner in flight", "narrowbody": "narrow body airliner in flight",
+                    "widebody": "wide body airliner in flight", "turboprop": "turboprop aircraft in flight",
+                    "fighter": "fighter aircraft in flight", "helicopter": "helicopter in flight",
+                    "glider": "glider in flight", "oversize": "large cargo aircraft in flight",
+                    "bomber": "bomber aircraft in flight", "generic": "aircraft in flight",
+                    "airship": "airship in flight", "balloon": "hot air balloon in flight",
+                    "drone": "unmanned aerial vehicle in flight", "satellite": "satellite",
+                    "ground": "airport ground vehicle", "parachute": "parachute in flight",
+                    "ultralight": "ultralight aircraft in flight"}
+    if family in family_terms and (not model_name or not re.search(r"\d", model_name)):
+        model_name = family_terms[family]
+    # Commons' generator treats OR combined with intitle as a literal query on
+    # some endpoints. Search the aircraft name directly; the registration is
+    # handled separately by photo_lookup when an exact airframe is available.
+    terms = [model_name.upper() if model_name else registration]
+    search = f'intitle:"{terms[0]}"'
     query = urlencode({"action": "query", "generator": "search", "gsrsearch": search,
-                       "gsrnamespace": 6, "gsrlimit": 24 if model_name else 12 if portrait else 2, "prop": "imageinfo",
-                       "iiprop": "url|mime|extmetadata", "iiurlwidth": 330, "format": "json"})
+                       "gsrnamespace": 6, "gsrlimit": 40 if model_name else 12 if portrait else 2, "prop": "imageinfo",
+                       "iiprop": "url|mime|size|extmetadata", "iiurlwidth": 900, "format": "json"})
     data = provider(f"https://commons.wikimedia.org/w/api.php?{query}", 3600)
     pages = data.get("query", {}).get("pages", {}) if isinstance(data, dict) else {}
+    candidates = []
     for page in sorted(pages.values(), key=lambda item: item.get("index", 0)):
         title = page.get("title", "")
         for image in page.get("imageinfo", []):
@@ -448,13 +469,24 @@ def commons_photo(registration, portrait=False, model_name=""):
             description = metadata.get("ImageDescription", {}).get("value", "")
             categories = metadata.get("Categories", {}).get("value", "")
             identity = " ".join((title, description, categories)).upper() if model_name else title.upper()
-            if not any(re.search(rf"(?<![A-Z0-9]){re.escape(term)}(?![A-Z0-9])", identity) for term in terms):
+            compact_identity = re.sub(r"[^A-Z0-9]", "", identity)
+            if not any(re.search(rf"(?<![A-Z0-9]){re.escape(term)}(?![A-Z0-9])", identity)
+                       or re.sub(r"[^A-Z0-9]", "", term) in compact_identity for term in terms):
                 continue
             if model_name and (image.get("mime") != "image/jpeg" or
-                               re.search(r"\b(silhouette|(?:line )?drawing|illustration|rendering|concept art)\b",
-                                         f"{title} {categories}", re.I)):
+                               re.search(r"\b(silhouette|(?:line )?drawing|illustration|rendering|concept art|scale model|toy aircraft|advertisement|advertising|poster|postcard|painting|engraving|lithograph)\b",
+                                         f"{title} {description} {categories}", re.I)):
                 continue
+            if model_name:
+                scene = f"{title} {description} {categories}"
+                if re.search(r"\b(parked|taxiing|apron|terminal|hangar|at gate|static display|museum|stored)\b", scene, re.I):
+                    continue
+                if re.search(r"\b(airport|aerodrome)\b", scene, re.I) and not aircraft_airborne(scene):
+                    continue
             if portrait and not aircraft_portrait(title, description, categories.replace("|", " ")):
+                continue
+            width, height = image.get("width", 0), image.get("height", 0)
+            if model_name and (not isinstance(width, (int, float)) or width < 480):
                 continue
             license_name = metadata.get("LicenseShortName", {}).get("value", "")
             artist = html.unescape(re.sub(r"<[^>]*>", "", metadata.get("Artist", {}).get("value", ""))).strip()
@@ -463,9 +495,10 @@ def commons_photo(registration, portrait=False, model_name=""):
                     and urlsplit(thumbnail).scheme == "https"
                     and urlsplit(thumbnail).hostname in {"upload.wikimedia.org", "thumb.wikimedia.org"}
                     and urlsplit(link).scheme == "https" and urlsplit(link).hostname == "commons.wikimedia.org"):
-                return {"thumbnail": thumbnail, "link": link, "photographer": artist[:140], "license": license_name,
-                        "caption": title.removeprefix("File:").rsplit(".", 1)[0]}
-    return None
+                reference = {"thumbnail": thumbnail, "link": link, "photographer": artist[:140], "license": license_name,
+                             "caption": title.removeprefix("File:").rsplit(".", 1)[0]}
+                candidates.append(((aircraft_airborne(title, description, categories), width * height), reference))
+    return max(candidates, key=lambda item: item[0])[1] if candidates else None
 
 
 # Manually checked side or front views, keyed by aircraft designator.
@@ -484,19 +517,21 @@ TYPE_PHOTOS = {
 }
 
 
-def type_photo(code, model_name):
+def type_photo(code, model_name, family=""):
     key = "ASK21" if code == "GLID" and model_name.casefold() == "schleicher ask 21" else code
+    if not re.fullmatch(r"[A-Z][A-Z0-9]{1,5}", code) or code == "ZZZZ":
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()/-]{2,79}", model_name):
+        model_name = ""
+    photo = commons_photo(code, model_name=model_name, family=family)
+    if photo:
+        return photo
     if key in TYPE_PHOTOS:
         shard, file, photographer, license_name = TYPE_PHOTOS[key]
-        return {"thumbnail": f"https://thumb.wikimedia.org/wikipedia/commons/thumb/{shard[0]}/{shard}/{file}/330px-{file}",
+        return {"thumbnail": f"https://thumb.wikimedia.org/wikipedia/commons/thumb/{shard[0]}/{shard}/{file}/900px-{file}",
                 "link": f"https://commons.wikimedia.org/wiki/File:{file}",
                 "photographer": photographer, "license": license_name, "caption": file}
-    if not re.fullmatch(r"[A-Z][A-Z0-9]{1,3}", code) or code in {"ZZZZ", "GLID", "GLIM", "ULAC", "HELI"}:
-        return None
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()/-]{2,79}", model_name) or not re.search(r"\d", model_name):
-        model_name = code
-    return (commons_photo(code, portrait=True, model_name=model_name) or
-            commons_photo(code, model_name=model_name))
+    return None
 
 
 def collect_photos():
@@ -603,7 +638,7 @@ class Handler(BaseHTTPRequestHandler):
         if action == "location":
             return detected_location()
         if action == "type-photo":
-            return type_photo(args.get("type", ""), args.get("name", ""))
+            return type_photo(args.get("type", ""), args.get("name", ""), args.get("family", ""))
         if action == "live":
             return SNAPSHOT
         if action == "route":

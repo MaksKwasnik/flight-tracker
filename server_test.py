@@ -87,6 +87,7 @@ class SightingsTest(unittest.TestCase):
     def test_type_photo_skips_drawings_and_other_models(self):
         def image(title):
             return {"title": title, "imageinfo": [{
+                "width": 1600, "height": 900,
                 "mime": "image/jpeg", "thumburl": "https://thumb.wikimedia.org/photo.jpg",
                 "descriptionurl": "https://commons.wikimedia.org/wiki/File:Aircraft.jpg",
                 "extmetadata": {"Artist": {"value": "Photographer"},
@@ -95,8 +96,9 @@ class SightingsTest(unittest.TestCase):
             }]}
         with patch("server.provider", return_value={"query": {"pages": {
             "1": image("File:Cessna 182.jpg"),
-            "2": image("File:Cessna 172 line drawing.jpg"),
-            "3": image("File:Cessna 172 in flight.jpg"),
+            "2": image("File:Cessna 172 at an airport.jpg"),
+            "3": image("File:Cessna 172 line drawing.jpg"),
+            "4": image("File:Cessna 172 in flight.jpg"),
         }}}):
             self.assertEqual(server.type_photo("C172", "Cessna 172")["caption"], "Cessna 172 in flight")
 

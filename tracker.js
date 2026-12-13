@@ -602,7 +602,7 @@ async function showAircraftPhoto(plane, version, onLivery) {
   const showType = async () => {
     if (version !== detailsVersion) return;
     const type = aircraftType(plane);
-    const photo = type && await read('type-photo', { type, name: plane.description || '' });
+    const photo = type && await read('type-photo', { type, name: plane.description || '', family: aircraftShape(plane) });
     if (version !== detailsVersion) return;
     if (photo) showPhoto(container, { ...photo, typePhoto: true }, done, noPhoto);
     else noPhoto();

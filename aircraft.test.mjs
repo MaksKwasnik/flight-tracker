@@ -41,7 +41,8 @@ assert.deepEqual(focusOrder(['first', 'gone'], [
 
 for (const [model, shape] of Object.entries({
   EUFI: 'fighter', F35: 'fighter', EC45: 'helicopter', B77W: 'widebody',
-  A388: 'widebody', A21N: 'narrowbody', B38M: 'narrowbody', C130: 'turboprop', C172: 'generic',
+  A388: 'widebody', A21N: 'narrowbody', B38M: 'narrowbody', C130: 'turboprop', C172: 'light',
+  C56X: 'business', E190: 'regional', MQ9: 'drone', RQ4: 'drone',
   GLID: 'glider', GLIM: 'glider', A337: 'oversize', A3ST: 'oversize', BLCF: 'oversize',
   B2: 'bomber', B52: 'bomber', H47: 'helicopter',
 })) {
@@ -49,6 +50,12 @@ for (const [model, shape] of Object.entries({
 }
 assert.equal(aircraftShape({ category: 'A7' }), 'helicopter');
 assert.equal(aircraftShape({ category: 'B1' }), 'glider');
+assert.equal(aircraftShape({ category: 'B2' }), 'balloon');
+assert.equal(aircraftShape({ category: 'B6' }), 'drone');
+assert.equal(aircraftShape({ category: 'B7' }), 'satellite');
+assert.equal(aircraftShape({ category: 'C1' }), 'ground');
+assert.equal(aircraftShape({ description: 'Zeppelin airship' }), 'airship');
+assert.equal(aircraftShape({ description: 'Uncrewed aerial vehicle' }), 'drone');
 assert.equal(aircraftShape({ t: 'AT76' }), 'turboprop');
 assert.equal(isMilitary({ model: 'F35' }), true);
 assert.equal(isMilitary({ model: 'H60', categories: ['Military'] }), true);

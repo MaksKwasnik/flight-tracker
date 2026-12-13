@@ -4,16 +4,30 @@ export function aircraftType(plane) {
 
 export function aircraftShape(plane) {
   const type = aircraftType(plane);
-  const description = plane.description || '';
+  const description = `${plane.description || ''} ${plane.name || ''}`;
+  const category = String(plane.category || '').toUpperCase();
   if (/^(A337|A3ST|BLCF|A124|A225|C5M)$/.test(type) || /\b(beluga|dreamlifter)\b/i.test(description)) return 'oversize';
   if (/^(B1|B2|B21|B52|TU95|T160)$/.test(type) || /\bbomber\b/i.test(description)) return 'bomber';
-  if (plane.category === 'B1' || /^(GLID|GLIM)$/.test(type) || /\b(glider|sailplane|motorglider)\b/i.test(description)) return 'glider';
-  if (plane.category === 'A7' || /^(AS3[25]|AS50|AS55|A109|A119|A139|A169|A189|B06|B06T|B407|B412|B429|B505|EC[12345][035]|BK17|H47|H60|H64|H135|H145|H500|S61|S76|S92|R22|R44|R66|UHEL)$/.test(type) ||
+  if (category === 'B7' || /\b(satellite|spacecraft|space vehicle|orbiter)\b/i.test(description)) return 'satellite';
+  if (category === 'C1' || category === 'C2' || /\b(ground vehicle|airport tug|airport vehicle|pushback|fire truck|snow plow)\b/i.test(description)) return 'ground';
+  if (category === 'B6' || /\b(unmanned|uncrewed|drone|uav|uas|remotely piloted)\b/i.test(description) ||
+      /^(MQ1|MQ9|MQ4|RQ4|RQ7|RQ170|RQ180|TB2|ANKA|BAYR|HERO|ORBI)$/.test(type)) return 'drone';
+  if (/\b(blimp|airship|dirigible|zeppelin)\b/i.test(description)) return 'airship';
+  if (category === 'B2' || /^(BALL|BALO|HBAL|LTA)$/.test(type) || /\b(balloon|lighter-than-air)\b/i.test(description)) return 'balloon';
+  if (category === 'B3' || /\b(parachute|skydiver|paraglider)\b/i.test(description)) return 'parachute';
+  if (category === 'B4' || /\b(ultralight|microlight|hang glider|paramotor|powered hang glider)\b/i.test(description)) return 'ultralight';
+  if (category === 'B1' || /^(GLID|GLIM)$/.test(type) || /\b(glider|sailplane|motorglider)\b/i.test(description)) return 'glider';
+  if (category === 'A7' || /^(AS3[25]|AS50|AS55|A109|A119|A139|A169|A189|B06|B06T|B407|B412|B429|B505|EC[12345][035]|BK17|H47|H60|H64|H135|H145|H500|S61|S76|S92|R22|R44|R66|UHEL)$/.test(type) ||
       /\b(helicopter|rotorcraft)\b/i.test(description)) return 'helicopter';
   if (/^(EUFI|RFAL|JAS39|SB39|TOR|F4|F5|F14|F15|F16|F18|F22|F35|FA18|MIG(21|23|25|29|31)|SU(27|30|33|35|57))$/.test(type)) return 'fighter';
+  if (/^(C25[AC]|C510|C525|C550|C560|C56X|C68A|C700|CL30|E50P|E55P|FA[57]X|GALX|GLF[34567]|GLEX|G280|LJ[356]|PC24|PRM1|SF50|WW24)$/.test(type) ||
+      /\b(business jet|corporate jet|citation|learjet|gulfstream|falcon 7x|challenger 6|global express|phenom 300|praetor)\b/i.test(description)) return 'business';
+  if (/^(E(135|145|170|175|190|195)|E75[LS]|CRJ[1279X]|ARJ21|BAE146|F70|F100)$/.test(type)) return 'regional';
   if (/^(A30[36]|A3[345][0-9X]|A388|B74[0-9DR]|B76[0-9]|B77[0-9LW]|B78[0-9X]|MD11|DC10|L101)$/.test(type)) return 'widebody';
   if (/^(A(21N|20N|19N|31[89]|32[01])|BCS[13]|B7(3[0-9]|5[0-9])|B3[789X]M|E[179][057]|E290|E295|CRJ[1279X]|MD8[0-9])$/.test(type)) return 'narrowbody';
   if (/^(AT[47][0-9]|DH8[ABCD]|SF34|E120|C130|C30J|A400|A4M)$/.test(type)) return 'turboprop';
+  if (/^(C1[0-9][0-9]|C2[0-9][0-9]|C172|C182|C152|PA28|PA32|PA34|PA46|SR20|SR22|DA40|DA42|BE23|BE36|P28A|P28R|P28T)$/.test(type) ||
+      /\b(light aircraft|single.engine piston|cessna 1[0-9][0-9]|piper (?:pa|cherokee)|cirrus sr|diamond da4[02])\b/i.test(description)) return 'light';
   return 'generic';
 }
 
@@ -22,6 +36,9 @@ export function isMilitary(plane, shape = aircraftShape(plane)) {
 }
 
 export const aircraftFamilies = {
+  light: { label: 'Light aircraft', example: 'C172', path: 'M16 4Q18 5 18 10V13L29 18L31 16L33 17L31 22L18 18L18 24L23 27V30L16 28L9 30V27L14 24V18L1 22L-1 17L1 16L14 13V10Q14 5 16 4Z M4 14L10 15V17L4 16Z M22 15L28 14V16L22 17Z' },
+  business: { label: 'Business jet', example: 'C56X', path: 'M16 1Q18 3 18 8V12L23 15L32 20V23L19 19L18 25L22 28V30L16 28L10 30V28L14 25L13 19L0 23V20L9 15L14 12V8Q14 3 16 1Z M3 18L11 17V19L3 21Z M21 17L29 18L29 21L21 19Z' },
+  regional: { label: 'Regional jet', example: 'E190', path: 'M16 2Q19 3 19 9V13L30 19V22L19 19L18 25L23 28V30L16 28L9 30V28L14 25L13 19L2 22V19L13 13V9Q13 3 16 2Z M6 15H10V19H6Z M22 15H26V19H22Z' },
   narrowbody: { label: 'Single-aisle jet', example: 'A320', path: 'M16 1Q19 3 19 8V13L30 20V23L19 19L18 26L24 29V31L16 29L8 31V29L14 26L13 19L2 23V20L13 13V8Q13 3 16 1Z M8 16H11V21H8Z M21 16H24V21H21Z' },
   widebody: { label: 'Wide-body jet', example: 'B789', path: 'M16 1Q20 2 20 9V12L31 18V23L20 19L19 25L26 29V31L16 29L6 31V29L13 25L12 19L1 23V18L12 12V9Q12 2 16 1Z M6 14H10V21H6Z M22 14H26V21H22Z' },
   turboprop: { label: 'Turboprop', example: 'AT76', path: 'M16 2Q19 4 19 10V13H29V17H19L18 26L23 28V30L16 29L9 30V28L14 26L13 17H3V13H13V10Q13 4 16 2Z M5 10H12V12H10V18H7V12H5Z M20 10H27V12H25V18H22V12H20Z' },
@@ -30,6 +47,13 @@ export const aircraftFamilies = {
   glider: { label: 'Glider', example: 'GLID', path: 'M16 3Q18 4 18 9V12L30 13L32 15L18 16L17 25L22 26V28L16 27L10 28V26L15 25L14 16L0 15L2 13L14 12V9Q14 4 16 3Z' },
   oversize: { label: 'Oversize transport', example: 'A337', path: 'M16 1Q22 1 22 8L21 14L31 20V23L21 20Q20 25 18 27L25 28V31L16 29L7 31V28L14 27Q12 25 11 20L1 23V20L11 14L10 8Q10 1 16 1Z M5 15H9V21H5Z M23 15H27V21H23Z' },
   bomber: { label: 'Bomber', example: 'B2', path: 'M16 1L31 24L24 22L21 27L18 25L16 30L14 25L11 27L8 22L1 24Z' },
+  airship: { label: 'Airship / blimp', example: 'LTA', path: 'M2 16C2 8 8 3 16 3S30 8 30 16 24 29 16 29 2 24 2 16ZM9 27L11 31H21L23 27ZM4 13L1 10L4 8ZM28 13L31 10L28 8Z' },
+  balloon: { label: 'Balloon', example: 'BALL', path: 'M16 2C8 2 5 8 6 15C7 22 12 25 16 27C20 25 25 22 26 15C27 8 24 2 16 2ZM13 26L14 30H18L19 26Z M10 12Q16 8 22 12' },
+  drone: { label: 'Drone / UAV', example: 'MQ9', path: 'M16 13L7 5L9 3L18 11L26 3L29 5L20 14L29 24L26 27L17 17L8 27L5 24L14 14ZM3 1H9V4H3ZM25 1H31V4H25ZM3 27H9V30H3ZM25 27H31V30H25ZM13 12H19V18H13Z' },
+  satellite: { label: 'Satellite', example: 'SAT', path: 'M11 11L14 8L22 16L19 19ZM3 2H10V11H3ZM22 21H29V30H22ZM14 12L17 9L20 12L17 15ZM11 18L14 15L17 18L14 21ZM12 12L8 16L5 13L9 9ZM22 22L26 18L29 21L25 25Z' },
+  ground: { label: 'Ground vehicle', example: 'GND', path: 'M9 2H23L26 8V28Q26 30 24 30H8Q6 30 6 28V8ZM10 5V13H22V5ZM8 17H24V25H8ZM3 8H6V13H3ZM26 8H29V13H26ZM3 22H6V27H3ZM26 22H29V27H26Z' },
+  ultralight: { label: 'Ultralight / hang glider', example: 'ULAC', path: 'M16 2L32 20L18 17L17 27L22 29V31L16 30L10 31V29L15 27L14 17L0 20ZM16 7L8 17L14 16ZM16 7L24 17L18 16Z' },
+  parachute: { label: 'Parachute', example: 'PARA', path: 'M2 14C3 6 8 2 16 2S29 6 30 14L25 17L21 14L16 17L11 14L7 17ZM16 17V24M16 24L12 30M16 24L20 30M16 24L16 31' },
   generic: { label: 'Other or unknown', example: '', path: 'M16 2Q18 3 18 7V12L29 19V22L18 19V25L22 28V30L16 28L10 30V28L14 25V19L3 22V19L14 12V7Q14 3 16 2Z' },
 };
 
