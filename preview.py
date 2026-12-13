@@ -21,6 +21,7 @@ TRAFFIC = [
     ("B2", "Northrop Grumman B-2 Spirit", 355, 15600, 800),
     ("B52", "Boeing B-52 Stratofortress", 320, 17800, 0),
     ("H47", "Boeing CH-47 Chinook", 120, 2300, 0),
+    ("", "Unidentified flying object", 180, 8200, 0),
 ]
 START = time.monotonic()
 

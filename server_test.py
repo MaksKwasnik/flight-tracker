@@ -19,8 +19,19 @@ class SightingsTest(unittest.TestCase):
         html = (server.APP / "index.html").read_text(encoding="utf-8")
         script = (server.APP / "tracker.js").read_text(encoding="utf-8")
         self.assertNotIn("Save settings", html)
+        self.assertIn('<option value="auto">Automatic</option>', html)
+        self.assertNotIn("Automatic (sunlight)", html)
+        self.assertIn("filter(([family]) => family !== 'generic')", script)
+        self.assertNotIn("unknown-aircraft-badge", script)
         for control in ("units", "radius-input", "theme", "appearance", "show-trails"):
             self.assertIn(f"byId('{control}').on", script)
+
+    def test_preview_includes_one_non_military_ufo_easter_egg(self):
+        aircraft, _ = preview.sample(0)
+        saucers = [plane for plane in aircraft if plane["description"] == "Unidentified flying object"]
+        self.assertEqual(len(saucers), 1)
+        self.assertFalse(saucers[0]["model"])
+        self.assertNotIn("Military", saucers[0]["categories"])
 
     def test_frontend_routes_serve_all_javascript_modules(self):
         with server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler) as http:

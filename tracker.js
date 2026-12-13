@@ -65,9 +65,9 @@ const headingLayer = L.layerGroup().addTo(map);
 new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(byId('map'));
 function aircraftSvg(plane, family) {
   const { path, width, length } = aircraftSymbol(plane, family);
-  const unknownBadge = family === 'generic'
-    ? '<circle class="unknown-aircraft-badge" cx="27" cy="8" r="6"/><text class="unknown-aircraft-mark" x="27" y="11">?</text>' : '';
-  return `<svg class="aircraft-icon aircraft-${family}" viewBox="-2 -2 36 36" aria-hidden="true"><path d="${path}" transform="translate(16 16) scale(${width} ${length}) translate(-16 -16)"/>${unknownBadge}</svg>`;
+  const saucerDetails = family === 'generic'
+    ? '<path class="ufo-rim" d="M5 20Q16 23 27 20"/><circle class="ufo-window" cx="11" cy="21" r="1"/><circle class="ufo-window" cx="16" cy="22" r="1"/><circle class="ufo-window" cx="21" cy="21" r="1"/>' : '';
+  return `<svg class="aircraft-icon aircraft-${family}" viewBox="-2 -2 36 36" aria-hidden="true"><path d="${path}" transform="translate(16 16) scale(${width} ${length}) translate(-16 -16)"/>${saucerDetails}</svg>`;
 }
 
 const aircraftLegend = byId('aircraft-legend');
@@ -75,7 +75,8 @@ const optionsMenu = byId('options');
 byId('options-button').onclick = () => optionsMenu.showModal();
 byId('aircraft-legend-button').onclick = () => aircraftLegend.showModal();
 const legendEntries = [
-  ...Object.entries(aircraftFamilies).map(([family, { label, example }]) => ({ family, label, plane: { model: example } })),
+  ...Object.entries(aircraftFamilies).filter(([family]) => family !== 'generic')
+    .map(([family, { label, example }]) => ({ family, label, plane: { model: example } })),
   ...aircraftLegendModels.map(({ type, label }) => {
     const plane = { model: type };
     return { family: aircraftShape(plane), label, plane };

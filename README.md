@@ -36,7 +36,7 @@ Settings apply immediately. Automatic appearance switches between light and dark
 
 The interface uses a red-green colour-vision-friendly palette by default. Nearby aircraft have a thicker outline and dashed trails, military aircraft carry a star, and emergency squawks have a warning symbol.
 
-Map markers use colour-coded silhouettes for single-aisle jets, wide-body jets, turboprops, fighters, helicopters, gliders, oversize transports and bombers. Specific models such as the Beluga, Dreamlifter, Chinook, B-2 and B-52 have recognisable profiles. Other known designators use subtle variations of their family silhouette. The aircraft card names the category, and **Aircraft legend** in Settings lists all categories alphabetically. A star marks military aircraft independently of their category colour. Aircraft appear on the map when the receiver has a usable position for them.
+Map markers use colour-coded silhouettes for single-aisle jets, wide-body jets, turboprops, fighters, helicopters, gliders, oversize transports and bombers. Specific models such as the Beluga, Dreamlifter, Chinook, B-2 and B-52 have recognisable profiles. Other known designators use subtle variations of their family silhouette. The aircraft card names the category, and **Aircraft legend** in Settings lists the aircraft types alphabetically. The flying-saucer easter egg is omitted from the legend and appears in the demo preview. A star badge indicates a military aircraft.
 
 ## Start fullscreen at boot
 

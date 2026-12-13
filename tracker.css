@@ -170,10 +170,8 @@ dialog::backdrop { background: #03101bb3; }
 #aircraft-legend-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; margin: 12px 0; padding: 0; list-style: none; }
 #aircraft-legend-list li { display: flex; align-items: center; gap: 8px; padding: 4px; }
 #aircraft-legend-list svg { width: 28px; height: 28px; flex: none; }
-.unknown-aircraft-badge { fill: #071c30; stroke: #eff5fb; stroke-width: 1.2; }
-.unknown-aircraft-mark { fill: #fff; stroke: none; font: 700 9px/1 system-ui, sans-serif; text-anchor: middle; }
-:root[data-appearance="light"] .unknown-aircraft-badge { fill: #fff; stroke: #142437; }
-:root[data-appearance="light"] .unknown-aircraft-mark { fill: #142437; }
+.ufo-rim { fill: none; stroke: #061c2b; stroke-width: 1.1; }
+.ufo-window { fill: #e69f00; stroke: #061c2b; stroke-width: .6; }
 .aircraft-legend-note { margin: 0; color: var(--muted); font-size: 12px; }
 .aircraft-legend-note span { color: var(--accent); }
 :root { --accent: #a9caff; }

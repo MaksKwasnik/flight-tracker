@@ -79,6 +79,7 @@ for (const [first, second] of [
 assert.deepEqual(symbol(' a320 '), symbol('A320'));
 assert.deepEqual(symbol(''), symbol('ZZZZ'));
 assert.equal(symbol('ZZZZ').path, aircraftFamilies.generic.path);
+assert.ok(aircraftFamilies.generic.path.startsWith('M11 15C11 9'));
 assert.ok(aircraftLegendModels.some(({ type, label }) => type === 'H47' && label === 'Chinook helicopter'));
 assert.notEqual(symbol('H47').path, aircraftFamilies.helicopter.path);
 for (const { type } of aircraftLegendModels) assert.ok(aircraftSymbol({ model: type }).path);
