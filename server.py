@@ -272,16 +272,24 @@ def provider(url, seconds):
 
 
 def detected_location():
-    data = provider("https://ipapi.co/json/", 21600)
-    if not isinstance(data, dict):
-        return None
-    lat, lon = data.get("latitude"), data.get("longitude")
-    if (not isinstance(lat, (int, float)) or not isinstance(lon, (int, float))
-            or not math.isfinite(lat) or not math.isfinite(lon)
-            or abs(lat) > 90 or abs(lon) > 180):
-        return None
-    name = ", ".join(part for part in (data.get("city"), data.get("region"), data.get("country_name")) if part)
-    return {"lat": lat, "lon": lon, "name": name or "Detected location", "timezone": data.get("timezone") or "UTC"}
+    # Try separate services so one outage or network block cannot prevent the map locating itself.
+    for url in ("https://ipwho.is/", "https://ipapi.co/json/"):
+        data = provider(url, 21600)
+        if not isinstance(data, dict) or data.get("success") is False:
+            continue
+        lat, lon = data.get("latitude"), data.get("longitude")
+        if (not isinstance(lat, (int, float)) or not isinstance(lon, (int, float))
+                or not math.isfinite(lat) or not math.isfinite(lon)
+                or abs(lat) > 90 or abs(lon) > 180):
+            continue
+        timezone = data.get("timezone")
+        if isinstance(timezone, dict):
+            timezone = timezone.get("id")
+        region = data.get("region") or data.get("region_name") or data.get("regionName")
+        country = data.get("country") or data.get("country_name")
+        name = ", ".join(part for part in (data.get("city"), region, country) if part)
+        return {"lat": lat, "lon": lon, "name": name or "Detected location", "timezone": timezone or "UTC"}
+    return None
 
 
 def coordinates(args):

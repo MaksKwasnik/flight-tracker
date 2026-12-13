@@ -55,7 +55,7 @@ const trails = new Map();
 const aircraftMarkers = new Map();
 const trailSegments = new Map();
 const photoCredits = new WeakMap();
-const map = L.map('map', { preferCanvas: true, attributionControl: false, scrollWheelZoom: false }).setView(location.point, 10);
+const map = L.map('map', { preferCanvas: true, attributionControl: false, scrollWheelZoom: false, zoomControl: false }).setView(location.point, 10);
 L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
 L.control.zoom({ position: 'bottomleft' }).addTo(map);
 byId('map-credits').append(map.attributionControl.getContainer());
