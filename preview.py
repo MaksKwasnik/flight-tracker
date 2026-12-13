@@ -57,6 +57,8 @@ class PreviewHandler(server.Handler):
     def api(self, action, args):
         if action == "device":
             return {"available": False}
+        if action == "location":
+            return server.detected_location()
         now = time.time()
         aircraft, routes = sample(time.monotonic() - START)
         if action == "live":

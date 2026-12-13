@@ -8,6 +8,7 @@ from contextlib import closing
 
 from server import enrich, init, record_feed, stats
 import server
+import preview
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -29,6 +30,11 @@ class SightingsTest(unittest.TestCase):
         with patch("server.provider", return_value=response):
             self.assertEqual(server.detected_location(), {
                 "lat": 52.52, "lon": 13.41, "name": "Berlin, Berlin, Germany", "timezone": "Europe/Berlin"})
+
+    def test_preview_location_api_passes_through_detected_location(self):
+        location = {"lat": 55.86, "lon": -4.25, "name": "Glasgow", "timezone": "Europe/London"}
+        with patch("server.detected_location", return_value=location):
+            self.assertEqual(preview.PreviewHandler.api(None, "location", {}), location)
 
     def test_photo_without_angle_metadata_is_not_discarded(self):
         photo = {"thumbnail": {"src": "https://t.plnspttrs.net/example.jpg"},
