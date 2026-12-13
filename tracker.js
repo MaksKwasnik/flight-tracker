@@ -1,9 +1,9 @@
 import { nearbyAircraft, alertEvents, focusOrder, routeMetrics, estimateFlightTimes, aircraftFamilies, aircraftLegendModels, aircraftShape, aircraftSymbol, aircraftType, isMilitary } from './aircraft.js';
+import { isSunUp } from './solar.js';
 
 const byId = id => document.getElementById(id);
 const defaults = {
-  radius: 8.04672, units: 'imperial', focusDefaultVersion: 1, locationVersion: 2, theme: 'standard', appearance: 'auto',
-  trails: true, colourBlind: true,
+  radius: 8.04672, units: 'imperial', focusDefaultVersion: 1, theme: 'standard', appearance: 'auto', trails: true,
 };
 const switches = {
   'show-trails': 'trails',
@@ -11,13 +11,10 @@ const switches = {
 let saved;
 try { saved = JSON.parse(localStorage.getItem('flighttracker.settings')); } catch { /* Use defaults. */ }
 let settings = { ...defaults, ...Object.fromEntries(Object.entries(saved ?? {}).filter(([key]) => Object.hasOwn(defaults, key))) };
-settings.colourBlind = true;
 if (saved && !saved.focusDefaultVersion) {
   settings.radius = defaults.radius;
   settings.units = defaults.units;
 }
-if (!saved?.appearance && settings.theme === 'day') settings.appearance = 'light';
-if (!saved?.appearance && settings.theme === 'night') settings.appearance = 'dark';
 if (!Array.from(byId('theme').options).some(option => option.value === settings.theme)) settings.theme = defaults.theme;
 let lastLocation;
 try {
@@ -59,8 +56,8 @@ sweepPane.style.pointerEvents = 'none';
 const sweep = L.DomUtil.create('div', 'radar-sweep', sweepPane);
 sweep.setAttribute('aria-hidden', 'true');
 sweep.hidden = true;
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+  attribution: 'Tiles &copy; <a href="https://www.esri.com/">Esri</a>, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, and the GIS community',
 }).addTo(map);
 const radiusLayer = L.layerGroup().addTo(map);
 const paths = L.layerGroup().addTo(map);
@@ -78,16 +75,16 @@ const aircraftLegend = byId('aircraft-legend');
 const optionsMenu = byId('options');
 byId('options-button').onclick = () => optionsMenu.showModal();
 byId('aircraft-legend-button').onclick = () => aircraftLegend.showModal();
-for (const [family, { label, example }] of Object.entries(aircraftFamilies)) {
+const legendEntries = [
+  ...Object.entries(aircraftFamilies).map(([family, { label, example }]) => ({ family, label, plane: { model: example } })),
+  ...aircraftLegendModels.map(({ type, label }) => {
+    const plane = { model: type };
+    return { family: aircraftShape(plane), label, plane };
+  }),
+].sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }));
+for (const { family, label, plane } of legendEntries) {
   const item = document.createElement('li');
-  item.insertAdjacentHTML('afterbegin', aircraftSvg({ model: example }, family));
-  item.append(label);
-  byId('aircraft-legend-list').append(item);
-}
-for (const { type, label } of aircraftLegendModels) {
-  const item = document.createElement('li');
-  const plane = { model: type };
-  item.insertAdjacentHTML('afterbegin', aircraftSvg(plane, aircraftShape(plane)));
+  item.insertAdjacentHTML('afterbegin', aircraftSvg(plane, family));
   item.append(label);
   byId('aircraft-legend-list').append(item);
 }
@@ -132,8 +129,7 @@ function showRadius(fit) {
   const radius = settings.radius * 1000;
   const fence = L.circle(location.point, { radius, stroke: false, fill: false, interactive: false }).addTo(radiusLayer);
   focusBounds = fence.getBounds();
-  L.circleMarker(location.point, { radius: 4, color: settings.colourBlind ? '#fff' : '#afffee',
-    fillColor: settings.colourBlind ? '#2265cb' : '#28a990', fillOpacity: 1 }).addTo(radiusLayer);
+  L.circleMarker(location.point, { radius: 4, color: '#fff', fillColor: '#2265cb', fillOpacity: 1 }).addTo(radiusLayer);
   if (fit) map.fitBounds(focusBounds.pad(.65),
     { paddingTopLeft: [25, 44], paddingBottomRight: [25, 32], maxZoom: 12 });
   positionSweep();
@@ -180,12 +176,13 @@ window.addEventListener('wheel', event => {
 function showClock() {
   const now = new Date();
   const options = { timeZone: location.zone, hourCycle: 'h23' };
-  const hour = Number(new Intl.DateTimeFormat('en-GB', { ...options, hour: 'numeric' }).format(now));
   const editing = byId('settings').open;
   const appearance = editing ? byId('appearance').value : settings.appearance;
   const root = document.documentElement;
   root.dataset.theme = editing ? byId('theme').value : settings.theme;
-  root.dataset.appearance = appearance === 'auto' ? (hour >= 7 && hour < 19 ? 'light' : 'dark') : appearance;
+  const hasCoordinates = !['Finding location…', 'Location unavailable'].includes(location.name);
+  const daylight = hasCoordinates ? isSunUp(now, ...location.point) : now.getHours() >= 6 && now.getHours() < 18;
+  root.dataset.appearance = appearance === 'auto' ? (daylight ? 'light' : 'dark') : appearance;
   byId('clock').textContent = new Intl.DateTimeFormat('en-GB', {
     ...options, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
   }).format(now);
@@ -225,7 +222,6 @@ async function showRadar(version) {
 }
 
 function applySettings(fit = true) {
-  document.documentElement.toggleAttribute('data-colour-blind', settings.colourBlind);
   byId('location').textContent = location.name;
   localStorage.setItem('flighttracker.settings', JSON.stringify(settings));
   previousAlerts = undefined;
@@ -364,7 +360,6 @@ dialog.onclose = () => {
   const next = { ...settings, ...readDistanceFields(), units: draftUnits,
     theme: byId('theme').value, appearance: byId('appearance').value };
   for (const [id, key] of Object.entries(switches)) next[key] = byId(id).checked;
-  next.colourBlind = true;
   const fit = next.radius !== settings.radius;
   settings = next;
   applySettings(fit);
@@ -444,7 +439,7 @@ function drawTrails(planes) {
       const points = segment.map(point => [point.lat, point.lon]);
       const style = {
         color: colour, opacity: .15 + strength * .68, weight: 1 + strength * (inFocus ? 3 : 2),
-        dashArray: settings.colourBlind && inFocus ? '5 4' : undefined, interactive: false,
+        dashArray: inFocus ? '5 4' : undefined, interactive: false,
       };
       const existing = trailSegments.get(key);
       if (existing) existing.setLatLngs(points).setStyle(style);
@@ -853,5 +848,5 @@ byId('log-next').onclick = () => { offset += 100; showLog(); };
 applySettings();
 useAutomaticLocation();
 refresh();
-setInterval(showClock, 1000);
+setInterval(showClock, 30_000);
 setInterval(showWeather, 5 * 60_000);

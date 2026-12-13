@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { nearbyAircraft, alertEvents, routeProgress, routeMetrics, estimateFlightTimes, focusOrder, aircraftFamilies, aircraftLegendModels, aircraftShape, aircraftSymbol, isMilitary } from './aircraft.js';
+import { isSunUp } from './solar.js';
 
 const planes = [
   { hex: 'far', lat: 3, lon: 0, seen_pos: 1 },
@@ -11,6 +12,11 @@ const distance = (home, point) => Math.abs(home[0] - point[0]) * 1000;
 assert.deepEqual(nearbyAircraft(planes, [0, 0], distance).map(({ hex, metres }) => [hex, metres]),
   [['near', 0], ['far', 3000]]);
 assert.equal(nearbyAircraft(planes, null, distance)[0].metres, Infinity);
+
+assert.equal(isSunUp(new Date('2026-03-20T12:00:00Z'), 0, 0), true);
+assert.equal(isSunUp(new Date('2026-03-20T00:00:00Z'), 0, 0), false);
+assert.equal(isSunUp(new Date('2026-06-21T23:00:00Z'), 69.65, 18.96), true);
+assert.equal(isSunUp(new Date('2026-12-21T12:00:00Z'), 89, 0), false);
 
 const initial = alertEvents([{ hex: 'abc123' }]);
 assert.deepEqual(initial.events, []);

@@ -91,12 +91,11 @@
   <dialog id="settings" aria-labelledby="settings-title">
     <form method="dialog">
       <div class="dialog-heading"><h2 id="settings-title">Settings</h2><button value="cancel" formnovalidate>Cancel</button></div>
-      <p class="muted">Map location is detected automatically from this device’s internet connection.</p>
       <label>Units <select id="units"><option value="metric">Metric (km/h, metres)</option><option value="imperial">Imperial (knots, feet)</option></select></label>
       <label>Focus radius <span><input id="radius-input" type="number" step="any" required> <span id="radius-unit"></span></span></label>
       <p id="receiver-range-note" class="muted" hidden></p>
       <label>Map theme <select id="theme"><option value="standard">Standard</option><option value="mono">Monochrome</option></select></label>
-      <label>Appearance <select id="appearance"><option value="auto">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      <label>Appearance <select id="appearance"><option value="auto">Automatic (sunlight)</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <label><input id="show-trails" type="checkbox"> Flight trails</label>
       <button id="aircraft-legend-button" type="button" aria-haspopup="dialog">Aircraft legend</button>
       <button class="primary" value="save">Save settings</button>

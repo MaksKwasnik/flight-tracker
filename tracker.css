@@ -79,8 +79,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .radar-sweep::before { background: repeating-radial-gradient(ellipse closest-side, transparent 0 29%, rgb(var(--scan) / .24) 29.5% 30%); }
 .radar-sweep::after { background: conic-gradient(transparent 0deg 300deg, rgb(var(--scan) / 0) 300deg, rgb(var(--scan) / .25) 358deg, rgb(var(--scan) / .88) 360deg); animation: radar-sweep 9s linear infinite; }
 :root[data-appearance="light"] .radar-sweep { --scan: 22 78 130; }
-:root[data-colour-blind][data-appearance="dark"] .radar-sweep { --scan: 107 173 255; }
-:root[data-colour-blind][data-appearance="light"] .radar-sweep { --scan: 22 78 130; }
+:root[data-appearance="dark"] .radar-sweep { --scan: 107 173 255; }
+:root[data-appearance="light"] .radar-sweep { --scan: 22 78 130; }
 @keyframes radar-sweep { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .radar-sweep::after { animation: none; } }
 .aircraft-main { min-width: 0; }
@@ -134,8 +134,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 :root[data-appearance="light"] .route-line { --route-fill: #238681; --route-track: #a6bdcf; }
 :root[data-appearance="light"] .route-line::before, :root[data-appearance="light"] .route-line::after { background: var(--input); }
 :root[data-appearance="light"] .route-line > span { color: #fff; }
-:root[data-colour-blind] .route-line { --route-fill: #a9caff; }
-:root[data-appearance="light"][data-colour-blind] .route-line { --route-fill: #3567a9; }
+:root .route-line { --route-fill: #a9caff; }
+:root[data-appearance="light"] .route-line { --route-fill: #3567a9; }
 :root[data-appearance="light"] .instrument { --reading: #086456; }
 :root[data-appearance="light"] .instrument.altitude { --reading: #214c88; }
 :root[data-appearance="light"] .instrument-label, :root[data-appearance="light"] .instrument-unit { color: #475d72; }
@@ -179,16 +179,16 @@ dialog::backdrop { background: #03101bb3; }
 :root[data-appearance="light"] .unknown-aircraft-mark { fill: #142437; }
 .aircraft-legend-note { margin: 0; color: var(--muted); font-size: 12px; }
 .aircraft-legend-note span { color: var(--accent); }
-:root[data-colour-blind] { --accent: #a9caff; }
-:root[data-colour-blind][data-appearance="light"] { --accent: #174b9a; }
-:root[data-colour-blind] .leaflet-rain-pane { filter: grayscale(1) sepia(1) hue-rotate(175deg) saturate(1.7); }
-:root[data-colour-blind] .aircraft-marker.military::after { color: #ffd172; }
-:root[data-colour-blind] .instrument.speed { --reading: #ffcf83; }
-:root[data-colour-blind] .speed-dial::before { background: conic-gradient(from 270deg, #6a9ce8, #d6e6ff, #ffcf83 180deg, transparent 180deg); }
-:root[data-appearance="light"][data-colour-blind] .instrument.speed { --reading: #784605; }
-:root[data-appearance="light"][data-colour-blind] .speed-dial::before { background: conic-gradient(from 270deg, #305ea4, #6684b0, #a86514 180deg, transparent 180deg); }
-:root[data-colour-blind] #alert[data-emergency="true"] { background: #3d245e; border-color: #dfc8ff; animation: none; }
-:root[data-colour-blind] #alert[data-emergency="true"]::before { content: "⚠ "; }
+:root { --accent: #a9caff; }
+:root[data-appearance="light"] { --accent: #174b9a; }
+.leaflet-rain-pane { filter: grayscale(1) sepia(1) hue-rotate(175deg) saturate(1.7); }
+.aircraft-marker.military::after { color: #ffd172; }
+.instrument.speed { --reading: #ffcf83; }
+.speed-dial::before { background: conic-gradient(from 270deg, #6a9ce8, #d6e6ff, #ffcf83 180deg, transparent 180deg); }
+:root[data-appearance="light"] .instrument.speed { --reading: #784605; }
+:root[data-appearance="light"] .speed-dial::before { background: conic-gradient(from 270deg, #305ea4, #6684b0, #a86514 180deg, transparent 180deg); }
+#alert[data-emergency="true"] { background: #3d245e; border-color: #dfc8ff; animation: none; }
+#alert[data-emergency="true"]::before { content: "⚠ "; }
 @media (max-width: 620px) {
   main { padding: 8px; }
   .flight-deck { right: 16px; top: 35px; width: min(320px, calc(100% - 68px)); max-height: min(52dvh, calc(100% - 108px)); }
