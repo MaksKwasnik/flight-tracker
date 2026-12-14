@@ -583,7 +583,10 @@ def type_photo(code, model_name, family=""):
         return {"thumbnail": f"https://thumb.wikimedia.org/wikipedia/commons/thumb/{shard[0]}/{shard}/{file}/960px-{file}",
                 "link": f"https://commons.wikimedia.org/wiki/File:{file}",
                 "photographer": photographer, "license": license_name, "caption": file}
-    return commons_photo(code, family=family) if family in {"light", "business", "regional", "narrowbody", "widebody",
+    # When a make/model is known, never silently substitute a family-level
+    # image: that can show the wrong aircraft/operator. Generic images are
+    # reserved for records where the model is genuinely unknown.
+    return commons_photo(code, family=family) if not model_name and family in {"light", "business", "regional", "narrowbody", "widebody",
         "turboprop", "fighter", "helicopter", "glider", "oversize", "bomber", "airship", "balloon", "drone",
         "satellite", "ground", "parachute", "ultralight", "generic"} else None
 
