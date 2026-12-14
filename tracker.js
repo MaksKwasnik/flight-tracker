@@ -588,6 +588,27 @@ function pageFocus(direction) {
 
 byId('focus-prev').onclick = () => pageFocus(-1);
 byId('focus-next').onclick = () => pageFocus(1);
+// Some touchscreen Chromium builds deliver finger drags as mouse-like pointer
+// movement and do not perform native overflow scrolling. Scroll these panels
+// directly from touch deltas in that case.
+for (const scroller of [byId('flight-deck'), dialog, byId('log'), byId('aircraft-legend')]) {
+  let touchY = null;
+  scroller.addEventListener('touchstart', event => {
+    if (event.touches.length === 1) touchY = event.touches[0].clientY;
+  }, { passive: true });
+  scroller.addEventListener('touchmove', event => {
+    if (touchY === null || event.touches.length !== 1) return;
+    const nextY = event.touches[0].clientY;
+    const delta = touchY - nextY;
+    touchY = nextY;
+    if (scroller.scrollHeight > scroller.clientHeight) {
+      event.preventDefault();
+      scroller.scrollTop += delta;
+    }
+  }, { passive: false });
+  scroller.addEventListener('touchend', () => { touchY = null; }, { passive: true });
+  scroller.addEventListener('touchcancel', () => { touchY = null; }, { passive: true });
+}
 let swipeStart;
 byId('detail').addEventListener('pointerdown', event => {
   if (event.pointerType === 'touch' && !event.target.closest('button')) {
