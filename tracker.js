@@ -264,7 +264,6 @@ let deviceControls = false;
 api('device').then(data => {
   deviceControls = data.available;
   byId('device-controls').hidden = !deviceControls;
-  byId('desktop-button').hidden = !deviceControls;
 }).catch(() => {});
 const externalDialog = byId('external-link');
 let externalUrl;
@@ -304,7 +303,7 @@ byId('external-link-open').onclick = async () => {
 };
 async function controlDevice(action) {
   const status = byId('device-status');
-  const buttons = [byId('exit-app'), byId('shutdown-unit')];
+  const buttons = [byId('shutdown-unit')];
   buttons.forEach(button => { button.disabled = true; });
   status.textContent = action === 'shutdown' ? 'Opening the shutdown menu…' : 'Returning to desktop…';
   try {
@@ -318,8 +317,6 @@ async function controlDevice(action) {
     buttons.forEach(button => { button.disabled = false; });
   }
 }
-byId('exit-app').onclick = () => controlDevice('exit');
-byId('desktop-button').onclick = () => controlDevice('exit');
 byId('shutdown-unit').onclick = () => controlDevice('shutdown');
 window.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || preview || !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) return;

@@ -23,11 +23,23 @@ while [ ! -e "$stop" ]; do
         mode=wifi
     fi
     chromium --kiosk --ozone-platform=wayland --no-first-run --noerrdialogs --password-store=basic \
+        --disable-features=TouchpadOverscrollHistoryNavigation \
+        --disable-pinch --overscroll-history-navigation=0 \
         --disable-background-mode --disable-session-crashed-bubble \
         --autoplay-policy=no-user-gesture-required \
         --user-data-dir="$HOME/.config/flighttracker-browser" "$url" &
     browser=$!
     printf '%s\n' "$browser" > "$browser_file"
+    # Keep accidental mouse/touch input from closing or leaving the kiosk.
+    if command -v unclutter >/dev/null 2>&1; then
+        unclutter -idle 0.3 -root >/dev/null 2>&1 &
+        cursor=$!
+    elif command -v unclutter-xfixes >/dev/null 2>&1; then
+        unclutter-xfixes --timeout 300 >/dev/null 2>&1 &
+        cursor=$!
+    else
+        cursor=
+    fi
     while kill -0 "$browser" 2>/dev/null; do
         if [ -e "$stop" ] || { [ "$mode" = radar ] && ! wifi_connected; } ||
            { [ "$mode" = wifi ] && wifi_connected; }; then
@@ -37,6 +49,8 @@ while [ ! -e "$stop" ]; do
         sleep 3
     done
     wait "$browser" 2>/dev/null || true
+    [ -z "$cursor" ] || kill "$cursor" 2>/dev/null || true
     rm -f -- "$browser_file"
+    # Chromium closing by accident or crashing must not leave the Pi desktop visible.
     [ -e "$stop" ] || sleep 2
 done
