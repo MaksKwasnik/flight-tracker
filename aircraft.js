@@ -41,7 +41,7 @@ export function aircraftShape(plane) {
   if (/^(C25[AC]|C510|C525|C550|C560|C56X|C68A|C700|CL30|E50P|E55P|FA[57]X|GALX|GLF[34567]|GLEX|G280|LJ[356]|PC24|PRM1|SF50|WW24)$/.test(type) ||
       /\b(business jet|corporate jet|citation|learjet|gulfstream|falcon 7x|challenger 6|global express|phenom 300|praetor)\b/i.test(description)) return 'business';
   if (/^(E(135|145|170|175|190|195)|E75[LS]|CRJ[1279X]|ARJ21|BAE146|F70|F100)$/.test(type)) return 'regional';
-  if (/^(A30[36]|A3[345][0-9X]|A388|B74[0-9DR]|B76[0-9]|B77[0-9LW]|B78[0-9X]|MD11|DC10|L101)$/.test(type)) return 'widebody';
+  if (/^(A30[36]|A3[345][0-9X]|A388|B74[0-9DRS]|B76[0-9]|B77[0-9LW]|B78[0-9X]|MD11|DC10|L101)$/.test(type)) return 'widebody';
   if (/^(A(21N|20N|19N|31[89]|32[01])|BCS[13]|B7(3[0-9]|5[0-9])|B3[789X]M|E[179][057]|E290|E295|CRJ[1279X]|MD8[0-9])$/.test(type)) return 'narrowbody';
   if (/^(AT[47][0-9]|DH8[ABCD]|SF34|E120|C130|C30J|A400|A4M)$/.test(type)) return 'turboprop';
   if (/^(C1[0-9][0-9]|C2[0-9][0-9]|C172|C182|C152|PA28|PA32|PA34|PA46|SR20|SR22|DA40|DA42|BE23|BE36|P28A|P28R|P28T)$/.test(type) ||
