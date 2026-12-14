@@ -228,9 +228,23 @@ class SightingsTest(unittest.TestCase):
             "3": image("File:Cessna 172 line drawing.jpg"),
             "4": image("File:Cessna 172 wing view from cabin.jpg"),
             "5": image("File:Cessna 172 sharklet detail.jpg"),
-            "6": image("File:Cessna 172 in flight.jpg"),
+            "6": image("File:Cessna 172 in-flight meal tray.jpg"),
+            "7": image("File:Cessna 172 in flight.jpg"),
         }}}):
             self.assertEqual(server.type_photo("C172", "Cessna 172")["caption"], "Cessna 172 in flight")
+
+    def test_type_photo_rejects_meal_images_tagged_with_aircraft_model(self):
+        meal = {"title": "File:Airbus A380 in-flight meal tray.jpg", "imageinfo": [{
+            "width": 1600, "height": 900, "mime": "image/jpeg",
+            "thumburl": "https://thumb.wikimedia.org/meal.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Airbus_A380_meal.jpg",
+            "extmetadata": {"Artist": {"value": "Photographer"},
+                            "LicenseShortName": {"value": "CC BY 4.0"},
+                            "Categories": {"value": "Airbus A380 in-flight service"}},
+        }]}
+        self.assertTrue(server.aircraft_irrelevant_photo("Airbus A380 in-flight meal tray"))
+        with patch("server.provider", return_value={"query": {"pages": {"1": meal}}}):
+            self.assertIsNone(server.type_photo("A388", "Airbus A380-800", "widebody"))
 
     def test_preview_does_not_use_cabin_wing_photo_as_exact_registration_photo(self):
         self.assertIsNone(preview.PreviewHandler.api(None, "photo", {"registration": "G-EUUA"}))

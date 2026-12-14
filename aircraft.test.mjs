@@ -46,7 +46,8 @@ assert.deepEqual(focusOrder(['first', 'gone'], [
 
 for (const [model, shape] of Object.entries({
   EUFI: 'fighter', F35: 'fighter', EC45: 'helicopter', B77W: 'widebody',
-  A388: 'widebody', A21N: 'narrowbody', B38M: 'narrowbody', C130: 'turboprop', C172: 'light',
+  A388: 'widebody', B741: 'widebody', B744: 'widebody', B748: 'widebody',
+  A21N: 'narrowbody', B38M: 'narrowbody', C130: 'turboprop', C172: 'light',
   C56X: 'business', E190: 'regional', MQ9: 'drone', RQ4: 'drone',
   GLID: 'glider', GLIM: 'glider', A337: 'oversize', A3ST: 'oversize', BLCF: 'oversize',
   B2: 'bomber', B52: 'bomber', H47: 'helicopter',

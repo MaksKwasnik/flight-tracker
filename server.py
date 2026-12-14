@@ -435,15 +435,21 @@ def aircraft_interior(*text):
                           " ".join(html.unescape(re.sub(r"<[^>]*>", "", item or "")) for item in text), re.I))
 
 
+def aircraft_irrelevant_photo(*text):
+    return bool(re.search(r"\b(?:food|meal|catering|galley|menu|cuisine|restaurant|snack|beverage|breakfast|lunch|dinner|serving tray|meal tray|in[- ]flight service)\b",
+                          " ".join(html.unescape(re.sub(r"<[^>]*>", "", item or "")) for item in text), re.I))
+
+
 def photo_lookup(addr, registration, portrait=False):
     with closing(connect()) as db:
         saved = db.execute("SELECT photo FROM photos WHERE hex=? AND registration=?", (addr, registration)).fetchone()
     fallback = None
     if saved:
         cached = json.loads(saved["photo"])
-        if not aircraft_interior(cached.get("caption")) and (not portrait or aircraft_portrait(cached.get("caption"))):
+        if (not aircraft_interior(cached.get("caption")) and not aircraft_irrelevant_photo(cached.get("caption")) and
+                (not portrait or aircraft_portrait(cached.get("caption")))):
             return cached
-        if not aircraft_interior(cached.get("caption")):
+        if not aircraft_interior(cached.get("caption")) and not aircraft_irrelevant_photo(cached.get("caption")):
             fallback = cached
     route = f"reg/{registration}" if registration else f"hex/{addr}"
     data = provider(f"https://api.planespotters.net/pub/photos/{route}", 3600)
@@ -453,7 +459,7 @@ def photo_lookup(addr, registration, portrait=False):
         thumbnail = (photo.get("thumbnail_large") or photo.get("thumbnail", {})).get("src", "")
         link = photo.get("link", "")
         caption = photo.get("caption") or photo.get("description") or ""
-        if aircraft_interior(caption):
+        if aircraft_interior(caption) or aircraft_irrelevant_photo(caption):
             continue
         if (urlsplit(thumbnail).scheme == "https" and urlsplit(thumbnail).hostname in
                 {"cdn.planespotters.net", "t.plnspttrs.net", "cdn.plnspttrs.net"}
@@ -518,8 +524,10 @@ def commons_photo(registration, portrait=False, model_name="", family=""):
                                re.search(r"\b(silhouette|(?:line )?drawing|illustration|rendering|concept art|scale model|toy aircraft|advertisement|advertising|poster|postcard|painting|engraving|lithograph)\b",
                                          f"{title} {description} {categories}", re.I)):
                 continue
+            scene = f"{title} {description} {categories}"
+            if aircraft_irrelevant_photo(scene):
+                continue
             if model_name:
-                scene = f"{title} {description} {categories}"
                 if aircraft_interior(title, description):
                     continue
                 if re.search(r"\b(parked|taxiing|apron|terminal|hangar|at gate|static display|museum|stored)\b", scene, re.I):
