@@ -212,6 +212,26 @@ dialog { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
   .aircraft-media { padding-top: 8px; }
   #photo img { max-height: 120px; }
 }
+@media (max-height: 800px) {
+  .flight-deck { max-height: calc(100% - 82px); }
+  #detail { gap: 8px; padding: 10px; }
+  #plane-name { font-size: 23px; }
+  .identity { margin-top: 3px; font-size: 12px; line-height: 1.25; }
+  .aircraft-kind { margin-top: 3px; }
+  .route { margin-top: 6px; padding: 7px 9px; gap: 4px 9px; }
+  .airport-code strong { font-size: 17px; }
+  .airport-code span, .route-times { font-size: 10px; }
+  .route-line { margin: 5px 10px; }
+  .route-line > span { width: 19px; height: 19px; }
+  .instruments { gap: 6px; }
+  .instrument { padding: 7px 5px 5px; grid-template-rows: auto auto minmax(22px, 1fr); }
+  .instrument-label { margin-bottom: 4px; font-size: 10px; }
+  .instrument strong { font-size: 25px; }
+  .instrument-unit { font-size: 10px; }
+  .speed-dial { transform: scale(.72); transform-origin: bottom center; margin: 0; }
+  .aircraft-media { padding-top: 6px; gap: 8px; }
+  #photo img { max-height: 105px; }
+}
 #map .leaflet-control-zoom { border: 1px solid var(--border); border-radius: 11px; overflow: hidden; box-shadow: 0 3px 12px #0002; }
 #map .leaflet-control-zoom a { width: 38px; height: 38px; line-height: 38px; border-color: var(--border); }
 @media (prefers-reduced-motion: no-preference) {

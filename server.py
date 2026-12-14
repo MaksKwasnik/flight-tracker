@@ -431,7 +431,7 @@ def aircraft_airborne(*text):
 
 
 def aircraft_interior(*text):
-    return bool(re.search(r"\b(?:cockpit|cabin|interior|inside the (?:plane|aircraft)|from inside the aircraft|view from (?:the )?(?:cabin|window)|window seat|wing(?:tip|let)?|sharklet|wing and winglet|jet engine|landing gear|aircraft antenna)\b",
+    return bool(re.search(r"\b(?:cockpit|cabin|interior|inside the (?:plane|aircraft)|from inside the aircraft|view from (?:the )?(?:cabin|window)|window seat|aircraft aisle|plane aisle|passenger aisle|seatback|in[- ]flight entertainment|overhead bin|cabin crew|aircraft lavatory|airplane bathroom|wing(?:tip|let)?|sharklet|wing and winglet|jet engine|landing gear|aircraft antenna)\b",
                           " ".join(html.unescape(re.sub(r"<[^>]*>", "", item or "")) for item in text), re.I))
 
 
