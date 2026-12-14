@@ -592,6 +592,36 @@ byId('focus-next').onclick = () => pageFocus(1);
 // movement and do not perform native overflow scrolling. Scroll these panels
 // directly from touch deltas in that case.
 for (const scroller of [byId('flight-deck'), dialog, byId('log'), byId('aircraft-legend')]) {
+  let drag = null;
+  scroller.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || event.target.closest('button, input, select, a')) return;
+    drag = { id: event.pointerId, y: event.clientY, moved: false };
+    try { scroller.setPointerCapture(event.pointerId); } catch {}
+  });
+  scroller.addEventListener('pointermove', event => {
+    if (!drag || drag.id !== event.pointerId) return;
+    const delta = drag.y - event.clientY;
+    drag.y = event.clientY;
+    if (Math.abs(delta) > 0 && scroller.scrollHeight > scroller.clientHeight) {
+      drag.moved = true;
+      scroller.scrollTop += delta;
+      event.preventDefault();
+    }
+  });
+  const finishDrag = event => {
+    if (drag && (!event || drag.id === event.pointerId)) {
+      if (drag.moved) scroller.dataset.dragScrolled = 'true';
+      drag = null;
+    }
+  };
+  scroller.addEventListener('pointerup', finishDrag);
+  scroller.addEventListener('pointercancel', finishDrag);
+  scroller.addEventListener('click', event => {
+    if (scroller.dataset.dragScrolled !== 'true') return;
+    delete scroller.dataset.dragScrolled;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
   let touchY = null;
   scroller.addEventListener('touchstart', event => {
     if (event.touches.length === 1) touchY = event.touches[0].clientY;

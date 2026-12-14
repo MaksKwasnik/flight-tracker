@@ -63,7 +63,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .aircraft-ground { --aircraft-colour: #aeb7c2; }
 .aircraft-ultralight { --aircraft-colour: #009e73; }
 .aircraft-parachute { --aircraft-colour: #0072b2; }
-.flight-deck { position: absolute; z-index: 600; top: 36px; right: 22px; width: clamp(280px, 30vw, 365px); max-height: calc(100% - 116px); overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; touch-action: pan-y; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); scrollbar-width: thin; scrollbar-color: var(--border) transparent; box-shadow: 0 12px 36px #01081080, inset 0 1px 0 #ffffff0a; }
+.flight-deck { position: absolute; z-index: 600; top: 36px; right: 22px; width: clamp(280px, 30vw, 365px); max-height: calc(100% - 116px); overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; touch-action: none; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); scrollbar-width: thin; scrollbar-color: var(--border) transparent; box-shadow: 0 12px 36px #01081080, inset 0 1px 0 #ffffff0a; }
 #detail { --card-muted: var(--muted); display: grid; align-content: start; gap: 16px; padding: 18px; color: var(--text); background: var(--panel); }
 #detail { touch-action: pan-y pinch-zoom; }
 #focus-pages { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
@@ -143,7 +143,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 :root[data-appearance="light"] .distance[data-nearby="true"] { background: #f9edda; color: #70430b; border-color: #cfaa72; }
 :root[data-appearance="light"] .aircraft-media { border-color: #b8c9d9; }
 :root[data-appearance="light"] #photo { color: #074f60; }
-dialog { width: min(560px, calc(100% - 22px)); max-height: calc(100% - 20px); overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; touch-action: pan-y; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 18px; box-shadow: 0 16px 60px #0005; }
+dialog { width: min(560px, calc(100% - 22px)); max-height: calc(100% - 20px); overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; touch-action: none; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 18px; box-shadow: 0 16px 60px #0005; }
 #options { width: min(320px, calc(100% - 24px)); }
 dialog::backdrop { background: #03101bb3; }
 #settings::backdrop { background: #03101b26; }
