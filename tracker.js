@@ -47,7 +47,6 @@ const trails = new Map();
 const aircraftMarkers = new Map();
 const trailSegments = new Map();
 const map = L.map('map', { preferCanvas: true, attributionControl: false, scrollWheelZoom: false, zoomControl: false }).setView(location.point, 10);
-L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
 L.control.zoom({ position: 'bottomleft' }).addTo(map);
 map.createPane('rain').style.zIndex = '250';
 const sweepPane = map.createPane('sweep');
@@ -57,7 +56,6 @@ const sweep = L.DomUtil.create('div', 'radar-sweep', sweepPane);
 sweep.setAttribute('aria-hidden', 'true');
 sweep.hidden = true;
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
-  attribution: 'Sources: &copy; <a href="https://www.esri.com/">Esri</a>, HERE, Garmin, FAO, NOAA, USGS, Intermap, METI, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, and the GIS community',
 }).addTo(map);
 const radiusLayer = L.layerGroup().addTo(map);
 const paths = L.layerGroup().addTo(map);
@@ -67,10 +65,8 @@ new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(byId('map')
 function aircraftSvg(plane, family) {
   const { path, width, length } = aircraftSymbol(plane, family);
   const saucer = family === 'generic' && hasNoAirportCodes(plane);
-  const saucerDetails = saucer
-    ? '<path class="ufo-rim" d="M5 20Q16 23 27 20"/><circle class="ufo-window" cx="11" cy="21" r="1"/><circle class="ufo-window" cx="16" cy="22" r="1"/><circle class="ufo-window" cx="21" cy="21" r="1"/>' : '';
-  const silhouette = saucer ? '<path d="M4 19Q5 15 16 14Q27 15 28 19Q25 23 7 21Z"/>' : path;
-  return `<svg class="aircraft-icon aircraft-${family}" viewBox="-2 -2 36 36" aria-hidden="true"><path d="${silhouette}" transform="translate(16 16) scale(${width} ${length}) translate(-16 -16)"/>${saucerDetails}</svg>`;
+  if (saucer) return '<svg class="aircraft-icon aircraft-generic ufo-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 19c0-3 5.8-6 13-6s13 3 13 6-5.8 7-13 7S3 22 3 19Z"/><path d="M9 16c.7-5 3.1-8 7-8s6.3 3 7 8c-2.2-1.2-4.5-1.8-7-1.8S11.2 14.8 9 16Z"/><path class="ufo-rim" d="M5 20c3 2 19 2 22 0"/><circle class="ufo-window" cx="10" cy="20" r="1.1"/><circle class="ufo-window" cx="16" cy="21" r="1.1"/><circle class="ufo-window" cx="22" cy="20" r="1.1"/></svg>';
+  return `<svg class="aircraft-icon aircraft-${family}" viewBox="-2 -2 36 36" aria-hidden="true"><path d="${path}" transform="translate(16 16) scale(${width} ${length}) translate(-16 -16)"/></svg>`;
 }
 
 function hasNoAirportCodes(plane) {
@@ -538,7 +534,7 @@ function render(updateAlerts = false) {
     element.title = label;
     element.setAttribute('aria-label', label);
     element.dataset.hex = plane.hex;
-    element.firstElementChild.style.transform = `rotate(${heading(plane) ?? 0}deg)`;
+    element.firstElementChild.style.transform = svg.includes('ufo-icon') ? '' : `rotate(${heading(plane) ?? 0}deg)`;
   }
   const focus = withDistance.get(selected ?? focusAircraft[0]);
   byId('focus-pages').hidden = focusAircraft.length < 2;
@@ -697,16 +693,15 @@ function showInstruments(plane) {
 
 function showRoute(route) {
   const row = byId('route');
-  row.hidden = !route.origin || !route.destination;
-  byId('route-status').textContent = row.hidden ? 'Route unavailable' : '';
-  if (row.hidden) return;
+  row.hidden = false;
+  byId('route-status').textContent = '';
   for (const side of ['origin', 'destination']) {
-    const airport = route[side];
-    byId(`${side}-code`).textContent = airport.iata_code || airport.icao_code || '—';
-    byId(`${side}-city`).textContent = airport.municipality || airport.name || '';
-    byId(`${side}-city`).title = airport.name || '';
+    const airport = route?.[side];
+    byId(`${side}-code`).textContent = airport?.iata_code || airport?.icao_code || 'N/A';
+    byId(`${side}-city`).textContent = airport?.municipality || airport?.name || '';
+    byId(`${side}-city`).title = airport?.name || '';
   }
-  row.title = preview ? 'Simulated route' : 'Origin → destination · ADSBdb · David Taylor and Jim Mason';
+  row.title = preview ? 'Simulated route' : 'Origin → destination';
 }
 
 function updateRouteProgress() {
@@ -794,6 +789,7 @@ function updateDetails(plane) {
     if (!route) {
       if (family === 'generic') {
         routeAvailability.set(plane.hex, 'na');
+        showRoute(null);
         render();
         loadPhoto(true);
       }
@@ -804,6 +800,7 @@ function updateDetails(plane) {
     const hasRoute = Boolean(airportCode(route.origin) && airportCode(route.destination));
     if (family === 'generic') {
       routeAvailability.set(plane.hex, hasRoute ? 'available' : 'na');
+      showRoute(route);
       render();
       loadPhoto(!hasRoute);
     }
@@ -821,6 +818,7 @@ function updateDetails(plane) {
   if (!callsign) {
     if (family === 'generic') {
       routeAvailability.set(plane.hex, 'na');
+      showRoute(null);
       render();
       loadPhoto(true);
     } else loadPhoto(false);

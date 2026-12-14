@@ -47,6 +47,10 @@ class SightingsTest(unittest.TestCase):
         script = (server.APP / "tracker.js").read_text(encoding="utf-8")
         self.assertIn("getComputedStyle(icon).fill", script)
         self.assertNotIn("aircraftLegend.querySelector(`.aircraft-${family}`)", script)
+        self.assertIn('class="aircraft-icon aircraft-generic ufo-icon"', script)
+        self.assertIn("airport?.iata_code || airport?.icao_code || 'N/A'", script)
+        self.assertNotIn("L.control.attribution(", script)
+        self.assertNotIn("leaflet-control-attribution", (server.APP / "tracker.css").read_text(encoding="utf-8"))
         with server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler) as http:
             thread = threading.Thread(target=http.serve_forever, daemon=True)
             thread.start()

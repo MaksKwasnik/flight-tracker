@@ -26,9 +26,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .leaflet-tile-pane { transition: filter 3s ease-in-out; }
   body, #detail, .route, .instrument, .map-clock, .flight-deck, dialog, button { transition: background-color 3s ease, border-color 3s ease, color 3s ease; }
 }
-#map .leaflet-bar a, #map .leaflet-control-attribution { background: var(--input); color: var(--text); }
-#map .leaflet-control-attribution { margin: 4px 6px 0 46px; border-radius: 4px; }
-#map .leaflet-control-attribution a, a { color: var(--accent); }
+#map .leaflet-bar a { background: var(--input); color: var(--text); }
 #alert, .map-clock { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 6px 10px; }
 .map-actions { position: absolute; z-index: 500; right: 10px; bottom: 10px; display: flex; align-items: stretch; gap: 6px; }
 .map-clock { position: absolute; z-index: 500; top: 10px; left: 10px; display: grid; align-content: center; gap: 3px; line-height: 1.25; box-shadow: 0 3px 12px #0002; }
