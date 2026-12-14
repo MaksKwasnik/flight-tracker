@@ -189,7 +189,18 @@ def init():
             CREATE TABLE IF NOT EXISTS photo_attempts (
                 hex TEXT PRIMARY KEY, registration TEXT, attempted INTEGER
             );
+            CREATE TABLE IF NOT EXISTS metadata (
+                key TEXT PRIMARY KEY, value TEXT NOT NULL
+            );
         """)
+        # Existing cached photos predate stricter cabin/interior filtering.
+        # Remove those references once when the photo policy changes so a bad
+        # image is not kept indefinitely for an aircraft registration.
+        photo_policy = "2"
+        policy = db.execute("SELECT value FROM metadata WHERE key='photo_policy'").fetchone()
+        if not policy or policy["value"] != photo_policy:
+            db.execute("DELETE FROM photos")
+            db.execute("INSERT OR REPLACE INTO metadata(key, value) VALUES ('photo_policy', ?)", (photo_policy,))
 
 
 def import_aircraft():
@@ -431,7 +442,7 @@ def aircraft_airborne(*text):
 
 
 def aircraft_interior(*text):
-    return bool(re.search(r"\b(?:cockpit|cabin|interior|inside the (?:plane|aircraft)|from inside the aircraft|view from (?:the )?(?:cabin|window)|window seat|aircraft aisle|plane aisle|passenger aisle|seatback|in[- ]flight entertainment|overhead bin|cabin crew|aircraft lavatory|airplane bathroom|wing(?:tip|let)?|sharklet|wing and winglet|jet engine|landing gear|aircraft antenna)\b",
+    return bool(re.search(r"\b(?:cockpit|cabin|interior|inside the (?:plane|aircraft)|from inside the aircraft|view from (?:the )?(?:cabin|window)|window seat|aircraft aisle|plane aisle|passenger aisle|aisle seats?|seats? in (?:the )?(?:cabin|aircraft|plane)|seating|passenger seats?|economy class|business class cabin|seatback|in[- ]flight entertainment|overhead bin|cabin crew|aircraft lavatory|airplane bathroom|wing(?:tip|let)?|sharklet|wing and winglet|jet engine|landing gear|aircraft antenna)\b",
                           " ".join(html.unescape(re.sub(r"<[^>]*>", "", item or "")) for item in text), re.I))
 
 
