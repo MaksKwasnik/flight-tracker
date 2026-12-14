@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { nearbyAircraft, alertEvents, routeProgress, routeMetrics, estimateFlightTimes, focusOrder, aircraftFamilies, aircraftLegendModels, aircraftShape, aircraftSymbol, isMilitary, isTandemRotor } from './aircraft.js';
+import { nearbyAircraft, alertEvents, routeProgress, routeMetrics, estimateFlightTimes, focusOrder, aircraftFamilies, aircraftLegendModels, aircraftShape, aircraftSymbol, isA380, isMilitary, isTandemRotor } from './aircraft.js';
 import { isSunUp } from './solar.js';
 
 const planes = [
@@ -54,6 +54,9 @@ for (const [model, shape] of Object.entries({
   assert.equal(aircraftShape({ model }), shape);
 }
 assert.equal(aircraftShape({ category: 'A7' }), 'helicopter');
+assert.equal(aircraftShape({ category: 'A1' }), 'light');
+assert.equal(aircraftShape({ category: 'A3' }), 'narrowbody');
+assert.equal(aircraftShape({ category: 'A5' }), 'widebody');
 assert.equal(aircraftShape({ category: 'B1' }), 'glider');
 assert.equal(aircraftShape({ category: 'B2' }), 'balloon');
 assert.equal(aircraftShape({ category: 'B6' }), 'drone');
@@ -63,6 +66,9 @@ assert.equal(aircraftShape({ description: 'Zeppelin airship' }), 'airship');
 assert.equal(aircraftShape({ description: 'Uncrewed aerial vehicle' }), 'drone');
 assert.equal(aircraftShape({ t: 'AT76' }), 'turboprop');
 assert.equal(aircraftShape({ model: 'CH46' }), 'helicopter');
+assert.equal(isA380({ model: 'A388' }), true);
+assert.equal(isA380({ description: 'Airbus A380-800' }), true);
+assert.equal(isA380({ model: 'A320' }), false);
 assert.equal(isTandemRotor({ model: 'H47' }), true);
 assert.equal(isTandemRotor({ model: 'CH46' }), true);
 assert.equal(isTandemRotor({ description: 'Double-rotor helicopter' }), true);
@@ -91,5 +97,6 @@ assert.deepEqual(symbol(''), symbol('ZZZZ'));
 assert.equal(symbol('ZZZZ').path, aircraftFamilies.generic.path);
 assert.ok(aircraftFamilies.generic.path.startsWith('M16 2Q18 3 18 7'));
 assert.ok(aircraftLegendModels.some(({ type, label }) => type === 'H47' && label === 'Tandem-rotor helicopter'));
+assert.ok(aircraftLegendModels.some(({ type, label }) => type === 'ZZZZ' && label === 'Other aircraft'));
 assert.notEqual(symbol('H47').path, aircraftFamilies.helicopter.path);
 for (const { type } of aircraftLegendModels) assert.ok(aircraftSymbol({ model: type }).path);

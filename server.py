@@ -45,6 +45,61 @@ def device_controls_available():
     return sys.platform == "linux" and bool(device_keyboard())
 
 
+def wifi_connected():
+    try:
+        result = subprocess.run(["nmcli", "-t", "-f", "TYPE,STATE", "device"],
+                                capture_output=True, text=True, timeout=5, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return any(line.split(":", 1) == ["wifi", "connected"] for line in result.stdout.splitlines())
+
+
+def split_nmcli_row(line):
+    fields, field, escaped = [], [], False
+    for char in line:
+        if escaped:
+            field.append(char)
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == ":":
+            fields.append("".join(field))
+            field = []
+        else:
+            field.append(char)
+    if escaped:
+        field.append("\\")
+    fields.append("".join(field))
+    return fields
+
+
+def wifi_networks():
+    result = subprocess.run(["nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "yes"],
+                            capture_output=True, text=True, timeout=15, check=True)
+    networks = {}
+    for line in result.stdout.splitlines():
+        fields = split_nmcli_row(line)
+        if len(fields) != 3 or not fields[0]:
+            continue
+        ssid, signal, security = fields
+        networks[ssid] = {"ssid": ssid, "signal": int(signal) if signal.isdigit() else 0,
+                          "security": security or "Open network"}
+    return sorted(networks.values(), key=lambda network: (-network["signal"], network["ssid"].casefold()))
+
+
+def connect_wifi(ssid, password):
+    password_bytes = password.encode("utf-8") if isinstance(password, str) else b""
+    if (not isinstance(ssid, str) or not ssid or len(ssid.encode("utf-8")) > 32 or
+            not isinstance(password, str) or len(password_bytes) > 64 or "\x00" in ssid + password or
+            (password and not (8 <= len(password_bytes) <= 63 or
+                               (len(password_bytes) == 64 and re.fullmatch(r"[0-9a-fA-F]{64}", password))))):
+        raise ValueError("Invalid Wi-Fi credentials")
+    command = ["nmcli", "--wait", "35", "device", "wifi", "connect", ssid]
+    if password:
+        command.extend(["password", password])
+    subprocess.run(command, capture_output=True, timeout=40, check=True)
+
+
 def kiosk_browser(args, profile):
     # Chromium can rewrite /proc/cmdline as a single process-title string.
     command = " ".join(args)
@@ -73,10 +128,10 @@ def open_source_link(url):
 
 
 def device_action(action):
-    if not device_controls_available():
-        raise OSError("Device controls are not installed")
     runtime = Path(os.getenv("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
     if action == "shutdown":
+        if not device_controls_available():
+            raise OSError("Device controls are not installed")
         # Open the desktop's native confirmation menu in its active session.
         # The web service never receives elevated shutdown privileges.
         existing = subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "pishutdown"],
@@ -559,7 +614,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         actions = {"/flighttracker/api/device/browser": "browser",
                    "/flighttracker/api/device/shutdown": "shutdown",
-                   "/flighttracker/api/device/exit": "exit"}
+                   "/flighttracker/api/device/exit": "exit",
+                   "/flighttracker/api/wifi/connect": "wifi-connect"}
         if self.path not in actions:
             self.send_error(404)
             return
@@ -568,21 +624,27 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(403, "Device controls are only available on the unit")
             return
         try:
-            if actions[self.path] == "browser":
+            if actions[self.path] in {"browser", "wifi-connect"}:
                 length = int(self.headers.get("Content-Length", 0))
                 if not 0 < length <= 8192:
                     raise ValueError("Invalid request size")
                 body = json.loads(self.rfile.read(length))
-                if not isinstance(body, dict) or not isinstance(body.get("url"), str):
-                    raise ValueError("Invalid source link")
-                open_source_link(body["url"])
+                if actions[self.path] == "browser":
+                    if not isinstance(body, dict) or not isinstance(body.get("url"), str):
+                        raise ValueError("Invalid source link")
+                    open_source_link(body["url"])
+                else:
+                    if not isinstance(body, dict):
+                        raise ValueError("Invalid Wi-Fi credentials")
+                    connect_wifi(body.get("ssid"), body.get("password", ""))
             else:
                 device_action(actions[self.path])
             self.send(b'{"ok":true}', "application/json")
         except ValueError:
-            self.send_error(400, "Invalid source link")
+            self.send_error(400, "Invalid request")
         except (OSError, subprocess.SubprocessError) as error:
-            print(f"Device control: {error}", flush=True)
+            if self.path != "/flighttracker/api/wifi/connect":
+                print(f"Device control: {error}", flush=True)
             self.send_error(503, "Could not open device controls")
 
     def do_GET(self):
@@ -595,6 +657,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             files = {
                 "/flighttracker/": APP / "index.html",
+                "/flighttracker/wifi": APP / "wifi-setup.html",
                 **{f"/flighttracker/{n}": APP / n for n in ("tracker.js", "aircraft.js", "solar.js", "tracker.css", "ufo-easter-egg.jpeg")},
                 **{f"/javascript/leaflet/{n}": LEAFLET / n for n in ("leaflet.js", "leaflet.css")},
             }
@@ -624,6 +687,15 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def api(self, action, args):
+        if action in {"wifi-status", "wifi-networks"}:
+            if not self.local_device_request():
+                raise KeyError(action)
+            if action == "wifi-status":
+                return {"connected": wifi_connected()}
+            try:
+                return {"networks": wifi_networks()}
+            except (OSError, subprocess.SubprocessError):
+                return {"networks": [], "error": True}
         if action == "device":
             return {"available": self.local_device_request() and device_controls_available()}
         if action == "location":

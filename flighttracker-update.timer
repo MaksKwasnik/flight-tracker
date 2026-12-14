@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Flight Tracker updates every Sunday at midnight
+
+[Timer]
+OnCalendar=Sun *-*-* 00:00:00
+Persistent=true
+AccuracySec=1min
+Unit=flighttracker-update.service
+
+[Install]
+WantedBy=timers.target

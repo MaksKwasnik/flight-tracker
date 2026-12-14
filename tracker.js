@@ -1,4 +1,4 @@
-import { nearbyAircraft, alertEvents, focusOrder, routeMetrics, estimateFlightTimes, aircraftFamilies, aircraftLegendModels, aircraftShape, aircraftSymbol, aircraftType, isMilitary } from './aircraft.js';
+import { nearbyAircraft, alertEvents, focusOrder, routeMetrics, estimateFlightTimes, aircraftFamilies, aircraftLegendModels, aircraftShape, aircraftSymbol, aircraftType, isA380, isMilitary } from './aircraft.js';
 import { isSunUp } from './solar.js';
 
 const byId = id => document.getElementById(id);
@@ -44,9 +44,14 @@ let wheelDelta = 0;
 let offset = 0;
 let logRefreshTimer;
 const trails = new Map();
+const a380EasterEggs = new Map();
 const aircraftMarkers = new Map();
 const trailSegments = new Map();
-const map = L.map('map', { preferCanvas: true, attributionControl: false, scrollWheelZoom: false, zoomControl: false }).setView(location.point, 10);
+const worldBounds = L.latLngBounds(L.latLng(-85, -180), L.latLng(85, 180));
+const map = L.map('map', {
+  preferCanvas: true, attributionControl: false, scrollWheelZoom: false, zoomControl: false,
+  minZoom: 2, maxBounds: worldBounds, maxBoundsViscosity: 1,
+}).setView(location.point, 10);
 L.control.zoom({ position: 'bottomleft' }).addTo(map);
 map.createPane('rain').style.zIndex = '250';
 const sweepPane = map.createPane('sweep');
@@ -56,15 +61,22 @@ const sweep = L.DomUtil.create('div', 'radar-sweep', sweepPane);
 sweep.setAttribute('aria-hidden', 'true');
 sweep.hidden = true;
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+  noWrap: true, bounds: worldBounds,
 }).addTo(map);
 const radiusLayer = L.layerGroup().addTo(map);
 const paths = L.layerGroup().addTo(map);
 const markers = L.layerGroup().addTo(map);
 const headingLayer = L.layerGroup().addTo(map);
-new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(byId('map'));
+function keepMapInsideWorld() {
+  const size = map.getSize();
+  const fillZoom = Math.log2(Math.max(size.x / 256, size.y / 128));
+  map.setMinZoom(Math.max(2, fillZoom));
+  map.invalidateSize({ pan: false });
+}
+new ResizeObserver(keepMapInsideWorld).observe(byId('map'));
 function aircraftSvg(plane, family) {
   const { path, width, length } = aircraftSymbol(plane, family);
-  const saucer = family === 'generic' && hasNoAirportCodes(plane);
+  const saucer = shouldUseUfo(plane, family);
   if (saucer) return '<svg class="aircraft-icon aircraft-generic ufo-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 19c0-3 5.8-6 13-6s13 3 13 6-5.8 7-13 7S3 22 3 19Z"/><path d="M9 16c.7-5 3.1-8 7-8s6.3 3 7 8c-2.2-1.2-4.5-1.8-7-1.8S11.2 14.8 9 16Z"/><path class="ufo-rim" d="M5 20c3 2 19 2 22 0"/><circle class="ufo-window" cx="10" cy="20" r="1.1"/><circle class="ufo-window" cx="16" cy="21" r="1.1"/><circle class="ufo-window" cx="22" cy="20" r="1.1"/></svg>';
   return `<svg class="aircraft-icon aircraft-${family}" viewBox="-2 -2 36 36" aria-hidden="true"><path d="${path}" transform="translate(16 16) scale(${width} ${length}) translate(-16 -16)"/></svg>`;
 }
@@ -73,6 +85,15 @@ function hasNoAirportCodes(plane) {
   const noCode = value => !value || String(value).trim().toUpperCase() === 'N/A';
   if (plane.departure !== undefined || plane.arrival !== undefined) return noCode(plane.departure) && noCode(plane.arrival);
   return routeAvailability.get(plane.hex) === 'na';
+}
+
+function shouldUseUfo(plane, family) {
+  const type = aircraftType(plane);
+  const unknown = family === 'generic' || !type || type === 'ZZZZ';
+  if (unknown && hasNoAirportCodes(plane)) return true;
+  if (!isA380(plane) || !plane.hex) return false;
+  if (!a380EasterEggs.has(plane.hex)) a380EasterEggs.set(plane.hex, Math.random() < 1 / 16);
+  return a380EasterEggs.get(plane.hex);
 }
 
 const aircraftLegend = byId('aircraft-legend');
@@ -300,6 +321,11 @@ async function controlDevice(action) {
 byId('exit-app').onclick = () => controlDevice('exit');
 byId('desktop-button').onclick = () => controlDevice('exit');
 byId('shutdown-unit').onclick = () => controlDevice('shutdown');
+window.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || preview || !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) return;
+  event.preventDefault();
+  fetch('./api/device/exit', { method: 'POST' }).catch(() => {});
+}, true);
 byId('settings-close').onclick = () => dialog.close();
 const piRadiusMin = 5 * unitSets.imperial.kmPerUnit;
 const piRadiusStep = 2.5 * unitSets.imperial.kmPerUnit;
@@ -478,6 +504,7 @@ function render(updateAlerts = false) {
   const radius = settings.radius * 1000;
   const positioned = nearbyAircraft(live, location.point, (a, b) => map.distance(a, b));
   const withDistance = new Map(positioned.map(plane => [plane.hex, plane]));
+  for (const hex of a380EasterEggs.keys()) if (!withDistance.has(hex)) a380EasterEggs.delete(hex);
   const order = focusOrder(focusAircraft, positioned, radius);
   if (!withDistance.has(selected) || (focusAircraft.includes(selected) && !order.includes(selected))) selected = null;
   if (focusAircraft.join() !== order.join()) {
@@ -756,6 +783,7 @@ function updateDetails(plane) {
   syncMedia();
   if (!plane) return;
   const family = aircraftShape(plane);
+  const ufoEasterEgg = shouldUseUfo(plane, family);
   const setIdentity = airline => {
     byId('identity').textContent = [plane.description || plane.model, airline,
       byId('identity').title ? 'Special livery photo' : ''].filter(Boolean).join(' · ');
@@ -780,10 +808,9 @@ function updateDetails(plane) {
       setIdentity(airline);
     });
   };
-  if (family === 'generic' && plane.departure !== undefined && plane.arrival !== undefined) {
-    if (hasNoAirportCodes(plane)) loadPhoto(true);
-    else loadPhoto(false);
-  } else if (family !== 'generic') loadPhoto(false);
+  if (ufoEasterEgg) loadPhoto(true);
+  else if (family === 'generic' && plane.departure !== undefined && plane.arrival !== undefined) loadPhoto(false);
+  else if (family !== 'generic') loadPhoto(false);
   if (callsign) api('route', { callsign }).then(route => {
     if (detailsVersion !== version) return;
     if (!route) {

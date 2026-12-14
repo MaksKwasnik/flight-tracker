@@ -1,8 +1,9 @@
 [Unit]
 Description=Flight Tracker display and sighting log
-
 [Service]
-ExecStart=/usr/bin/python3 %h/.local/share/flighttracker/app/server.py
+Type=simple
+WorkingDirectory=%h/.local/share/flighttracker/repo
+ExecStart=/usr/bin/python3 %h/.local/share/flighttracker/repo/server.py
 Restart=on-failure
 RestartSec=3
 

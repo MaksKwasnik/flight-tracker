@@ -1,78 +1,128 @@
 # Flight Tracker
 
-A Raspberry Pi display for aircraft received by a USB ADS-B radio. The app detects its approximate location from its internet connection. The desktop preview and Pi share the same interface files.
+A Raspberry Pi display that plots aircraft received by a USB ADS-B receiver. The Pi reads the local `readsb` feed; the desktop preview uses simulated flights and is not used on the Pi.
 
-## Preview on a desktop
+## What you need
 
-Run `python -B preview.py` and open [Flighttracker preview](http://127.0.0.1:8766/flighttracker/). The preview uses simulated traffic around the approximate location detected from your internet connection. Click a plane to see its instruments and route progress. It uses the internet for location lookup, Leaflet, map tiles, and precipitation radar, and runs without an ADS-B receiver or a sightings database.
+- Raspberry Pi 3 or newer with Raspberry Pi OS Desktop 64-bit (at least 1 GB RAM for Chromium kiosk).
+- Display connected to the Pi, NESDR Mini receiver, and antenna.
+- Wi-Fi access for initial setup. The kiosk includes a local Wi-Fi setup screen for reconnecting later.
 
-## Run on the Pi
+## 1. Install Raspberry Pi OS and set up Wi-Fi
 
-1. Install `python3`, `libjs-leaflet`, and [readsb with tar1090](https://github.com/wiedehopf/adsb-scripts/wiki/Automatic-installation-for-readsb).
-2. From the project directory on the Pi, install and start the app as the desktop user:
+Use Raspberry Pi Imager on your computer. Choose **Raspberry Pi OS (64-bit) with desktop**, set a hostname (for example `flighttracker`), create a username and password, enter your Wi-Fi name and password, and enable SSH under Services. Raspberry Pi's [official kiosk guide](https://www.raspberrypi.com/tutorials/how-to-use-a-raspberry-pi-in-kiosk-mode/) recommends a 64-bit desktop image and SSH for remote administration.
+
+Insert the card, connect the display and receiver, power on, and finish the first-run setup. Ensure **Desktop Auto Login** is enabled, set the Pi's timezone to your region, and turn **Screen Blanking** off in Control Centre → Display (or `sudo raspi-config` → Display Options → Screen Blanking). From Windows PowerShell, connect remotely (replace `cristian` with your chosen username):
+
+```powershell
+ssh cristian@flighttracker.local
+```
+
+Accept the host key prompt and enter the Pi password. You can also run the following commands in Terminal on the Pi.
+
+## 2. Install the ADS-B receiver decoder
+
+The app reads `/run/readsb/aircraft.json`, produced locally by `readsb`. It does not get live aircraft from a website. If you do not already have a decoder installed, install readsb on the Pi connected to the SDR using its [automatic installation guide](https://github.com/wiedehopf/adsb-scripts/wiki/Automatic-installation-for-readsb). The guide's current command is:
 
 ```sh
-app="$HOME/.local/share/flighttracker/app"
-mkdir -p "$app" "$HOME/.config/systemd/user"
-install -m 644 server.py index.html tracker.css tracker.js aircraft.js solar.js ufo-easter-egg.jpeg "$app/"
-install -m 644 flighttracker.service "$HOME/.config/systemd/user/"
-python3 "$app/server.py" --import-aircraft
+sudo bash -c "$(wget -O - https://github.com/wiedehopf/adsb-scripts/raw/master/readsb-install.sh)"
+sudo reboot
+```
+
+This installer replaces/removes other local ADS-B decoders. Do not run it if another service is already using the receiver.
+
+Check that readsb is running and its feed exists:
+
+```sh
+sudo systemctl status readsb --no-pager
+ls -l /run/readsb/aircraft.json
+head -c 200 /run/readsb/aircraft.json
+```
+
+The file should contain JSON with a current `now` field and an `aircraft` list. If the list is empty, check the antenna, receiver service, and feed before continuing.
+
+## 3. Install the app and its packages
+
+Run on the Pi:
+
+```sh
+sudo apt update
+sudo apt install -y git python3 libjs-leaflet chromium curl util-linux wtype network-manager wget
+mkdir -p "$HOME/.local/share/flighttracker"
+git clone https://github.com/cristi-calistru/flight_tracker.git "$HOME/.local/share/flighttracker/repo"
+cd "$HOME/.local/share/flighttracker/repo"
+python3 -B server.py --import-aircraft
+```
+
+The server uses Python's standard library; no `pip` packages or Node.js are needed on the Pi. Importing the offline aircraft registry requires internet access. Raspberry Pi OS desktop uses Labwc autostart, and `wtype` supports the existing on-device browser and shutdown controls. See the [Raspberry Pi kiosk guide](https://www.raspberrypi.com/tutorials/how-to-use-a-raspberry-pi-in-kiosk-mode/).
+
+Check that NetworkManager's `nmcli` is installed for the Wi-Fi setup screen:
+
+```sh
+command -v nmcli
+```
+
+Current Raspberry Pi OS desktop images use NetworkManager. If `nmcli` is missing, connect through the desktop wireless menu or `sudo raspi-config` before proceeding. See [Raspberry Pi Wi-Fi configuration](https://www.raspberrypi.com/documentation/computers/configuration.html).
+
+## 4. Enable the app server and weekly GitHub updates
+
+```sh
+cd "$HOME/.local/share/flighttracker/repo"
+mkdir -p "$HOME/.config/systemd/user" "$HOME/.local/bin" "$HOME/.config/labwc"
+install -m 644 flighttracker.service flighttracker-update.service flighttracker-update.timer "$HOME/.config/systemd/user/"
+install -m 755 flighttracker-kiosk.sh "$HOME/.local/bin/flighttracker-kiosk"
+sudo loginctl enable-linger "$USER"
 systemctl --user daemon-reload
-systemctl --user enable --now flighttracker.service
+systemctl --user enable --now flighttracker.service flighttracker-update.timer
 ```
 
-3. Open `http://flighttracker.local:8765/flighttracker/` on the local network or `http://localhost:8765/flighttracker/` on the Pi. Settings are saved in each browser. Port 8765 is intended for access on the home network.
-   If upgrading the Lighttpd-hosted version, install `legacy-redirect.html` as its `/var/www/html/flighttracker/index.html` to keep the previous address working.
+The timer checks GitHub every Sunday at midnight in the Pi's local time. It catches up if the Pi was off at midnight and retries if internet is temporarily unavailable. A successful update restarts the app server and kiosk browser so the new interface loads immediately.
 
-The service samples readsb every three seconds. It records heard aircraft independently of the browser, groups repeat detections into a sighting until 30 minutes pass without a detection, and keeps a rolling seven days of position cells for the heatmap. The log and offline registry live under `~/.local/share/flighttracker/` next to the `app` folder. Re-run `--import-aircraft` to refresh the offline registry.
-
-The Standard basemap uses muted topographic colors and terrain shading; Monochrome remains available. Automatic appearance follows sunrise and sunset at the detected location. The precipitation radar follows that location. Use **Options** next to the map clock to open the Flight Log or Settings. The Flight Log lists aircraft recorded inside the current focus radius during the last 24 hours.
-
-The aircraft card floats over the right side of the map and disappears when there is no aircraft to show. It shows ground speed, altitude, and climb or descent rate. In **Settings**, Metric displays km/h, metres and kilometres, and Imperial displays knots, feet and miles. The airport diagram estimates progress from the aircraft's position and the origin and destination returned by the callsign lookup. The short arrow on the map shows the aircraft's current direction.
-
-The focus radius defaults to 5 miles with Imperial units. On the Pi it can be set within the receiver observed range in 2.5-mile increments. In the preview, scroll up or down to adjust the focus radius. Use the map zoom buttons to zoom. A decorative radar sweep turns inside the focus circle, with a stationary sweep when reduced motion is enabled.
-
-Settings apply immediately. Automatic appearance switches between light and dark when the sun rises or sets at the detected location. Appearance changes fade over three seconds unless reduced motion is enabled. The Flight Log refreshes every 24 hours and lists aircraft detected inside the focus radius during the previous 24 hours.
-
-The interface uses a red-green colour-vision-friendly palette by default. Nearby aircraft have a thicker outline and dashed trails, and emergency squawks have a warning symbol.
-
-Map markers use colour-coded silhouettes for single-aisle jets, wide-body jets, turboprops, fighters, helicopters, gliders, oversize transports and bombers. Specific models such as the Beluga, Dreamlifter, B-2 and B-52 have recognisable profiles. Tandem-rotor helicopters, including Chinooks and other tandem designs, share one symbol. Other known designators use subtle variations of their family silhouette. The aircraft card names the category, and **Aircraft legend** in Settings lists the aircraft types alphabetically. The flying-saucer easter egg is omitted from the legend and appears in the demo preview.
-
-## Start fullscreen at boot
-
-On Raspberry Pi OS with the Labwc desktop, enable Desktop Auto Login, disable Screen Blanking, and install `chromium`. Install `flighttracker-kiosk.sh` as an executable at `~/.local/bin/flighttracker-kiosk`. Create `~/.config/labwc/autostart` if needed and add this line once. When Labwc runs with `-m` (configuration merging), the system autostart also runs: do not copy its desktop panel and file-manager commands into the user file, as this starts duplicate restart loops.
+Check the services:
 
 ```sh
-"$HOME/.local/bin/flighttracker-kiosk" &
+systemctl --user status flighttracker.service --no-pager
+systemctl --user list-timers flighttracker-update.timer
+curl -I http://localhost:8765/flighttracker/
 ```
 
-Chromium opens the tracker in kiosk mode and uses a dedicated profile to preserve the display's selected location across boots. The launcher reopens Chromium if it exits and uses a lock to prevent duplicate kiosk instances.
+## 5. Start fullscreen at boot
 
-
-## Touchscreen desktop and shutdown controls
-
-Install `wtype` on the Pi (`sudo apt install wtype`, or install its binary at `~/.local/bin/wtype`). The local kiosk uses `~/.local/bin/wtype` to open Labwc's native shutdown menu with Ctrl+Alt+Delete; the desktop session handles shutdown permissions and confirmation. The web server is not given elevated privileges. Device controls accept only local requests with a matching browser origin and are hidden on other computers and in the preview.
-
-In **Settings**, use **Shut down…**, then tap **Shutdown** in the native power menu. **Back to desktop** closes the kiosk without its launcher reopening it. The tracking service continues recording aircraft while the app is closed.
-
-Install the desktop launcher and icon as the desktop user:
+Add the launcher to Labwc's autostart (this command will not add a duplicate):
 
 ```sh
-mkdir -p "$HOME/Desktop" "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/scalable/apps"
-install -m 755 flighttracker.desktop "$HOME/Desktop/flighttracker.desktop"
-install -m 644 flighttracker.desktop "$HOME/.local/share/applications/flighttracker.desktop"
-install -m 644 flighttracker.svg "$HOME/.local/share/icons/hicolor/scalable/apps/flighttracker.svg"
+autostart="$HOME/.config/labwc/autostart"
+touch "$autostart"
+grep -Fq 'flighttracker-kiosk' "$autostart" || printf '\n"$HOME/.local/bin/flighttracker-kiosk" &\n' >> "$autostart"
+chmod +x "$HOME/.local/bin/flighttracker-kiosk"
+sudo reboot
 ```
 
-Tap the **Flight Tracker** desktop icon to reopen the app. It still starts automatically at boot. Photo lookups prefer explicit side or front views, and fall back to a verified photo of the aircraft when the provider omits angle metadata.
+After the desktop starts, Chromium opens the app fullscreen and reopens it if its window closes. If Wi-Fi disconnects, Chromium shows only a fullscreen **Connect to Wi-Fi** screen with network scan and password fields. The radar opens again after Wi-Fi connects. Press **Escape** on a keyboard to exit the kiosk for debugging; it stays closed until the next reboot.
 
-The **×** beside the map's options button also returns to the desktop. Tapping a source or photo link asks before opening it. On the unit, confirmed links open in a separate browser with normal tabs and window controls; tap that browser's **×** to return to the tracker. External pages do not replace the kiosk page.
+The receiver server reads live aircraft from readsb and records detections independently of the browser. Flight Tracker can be opened from another device on the same network at `http://flighttracker.local:8765/flighttracker/`.
 
-Run the aircraft and alert checks with `node --test aircraft.test.mjs` and sighting checks with `python3 -B server_test.py`.
+The aircraft legend includes size/type symbols, helicopters, gliders, airships, balloons, drones, satellites, ground vehicles, and a standard fallback for other aircraft. ADS-B category codes help classify models absent from the local model list. FlightRadar24 also groups aircraft types by approximate size rather than assigning a unique icon to every model or registration; its published legend includes ground vehicles, hot-air balloons, drones, and satellites.
+
+## Troubleshooting
+
+- **Waiting for receiver:** run `sudo systemctl status readsb --no-pager` and check `/run/readsb/aircraft.json`. App logs: `journalctl --user -u flighttracker.service -f`.
+- **Chromium does not open:** check `systemctl --user status flighttracker.service --no-pager`, `command -v chromium`, and the Labwc autostart file.
+- **Wi-Fi scan is empty:** press **Scan again** or type the SSID. A keyboard can also access Raspberry Pi OS wireless settings or `sudo raspi-config`.
+- **Update timer:** `systemctl --user status flighttracker-update.timer`; update logs: `journalctl --user -u flighttracker-update.service`.
+- **Run an update now:** `systemctl --user start flighttracker-update.service`.
+
+The log, registry, and other local data stay under `~/.local/share/flighttracker/`, outside the Git checkout. The app groups repeat detections into a flight log entry until 30 minutes pass without a detection and keeps seven days of position cells for its heatmap.
+
+## Desktop preview and tests
+
+On a computer with Python 3, run `python -B preview.py` and open [http://127.0.0.1:8766/flighttracker/](http://127.0.0.1:8766/flighttracker/). The preview uses simulated traffic; only the Pi server reads the receiver.
+
+Run the tests with `node --test aircraft.test.mjs` and `python3 -B server_test.py`.
 
 ## Data sources
 
 - [tar1090-db](https://github.com/wiedehopf/tar1090-db) for the offline aircraft registry and [OpenFlights](https://openflights.org/data) (ODbL) for callsign-prefix operator names.
-- [ADSBdb](https://www.adsbdb.com/) for callsign routes by David Taylor and Jim Mason. Routes are lookups, and coverage varies. [Operator logos](https://github.com/Jxck-S/airline-logos) are the marks of their respective owners.
-- [Planespotters.net](https://www.planespotters.net/) and [Wikimedia Commons](https://commons.wikimedia.org/) for photo lookups. The service checks sightings in the background at a limited rate and stores attributed photo links. It does not download original photos. A special livery is labelled when the photo description identifies one.
-- [Esri World Topographic Map](https://www.arcgis.com/home/item.html?id=30e5fe3149c34df1ba922e6f5bbf808f) for the Standard basemap, with OpenStreetMap and other data contributors credited on the map, and [RainViewer](https://www.rainviewer.com/) for precipitation radar.
+- [ADSBdb](https://www.adsbdb.com/) for callsign route lookups by David Taylor and Jim Mason. Coverage varies. [Operator logos](https://github.com/Jxck-S/airline-logos) are the marks of their owners.
+- [Planespotters.net](https://www.planespotters.net/) and [Wikimedia Commons](https://commons.wikimedia.org/) for photo lookups.
+- Esri World Topographic Map for the Standard basemap and RainViewer for precipitation radar.

@@ -2,6 +2,11 @@ export function aircraftType(plane) {
   return (plane.model || plane.t || '').trim().toUpperCase();
 }
 
+export function isA380(plane) {
+  return aircraftType(plane) === 'A388' || aircraftType(plane) === 'A380' ||
+    /\bAirbus\s+A380\b/i.test(`${plane.description || ''} ${plane.name || ''}`);
+}
+
 const tandemRotorTypes = new Set(['H21', 'H46', 'H47', 'CH46', 'CH47', 'HUP', 'V107', 'BV107', 'B234']);
 
 export function isTandemRotor(plane) {
@@ -41,6 +46,9 @@ export function aircraftShape(plane) {
   if (/^(AT[47][0-9]|DH8[ABCD]|SF34|E120|C130|C30J|A400|A4M)$/.test(type)) return 'turboprop';
   if (/^(C1[0-9][0-9]|C2[0-9][0-9]|C172|C182|C152|PA28|PA32|PA34|PA46|SR20|SR22|DA40|DA42|BE23|BE36|P28A|P28R|P28T)$/.test(type) ||
       /\b(light aircraft|single.engine piston|cessna 1[0-9][0-9]|piper (?:pa|cherokee)|cirrus sr|diamond da4[02])\b/i.test(description)) return 'light';
+  if (category === 'A1' || category === 'A2') return 'light';
+  if (category === 'A3') return 'narrowbody';
+  if (category === 'A4' || category === 'A5') return 'widebody';
   return 'generic';
 }
 
@@ -93,6 +101,7 @@ export const aircraftLegendModels = [
   { type: 'BLCF', label: 'Boeing Dreamlifter' },
   { type: 'B1', label: 'B-1 Lancer' },
   { type: 'B52', label: 'B-52 Stratofortress' },
+  { type: 'ZZZZ', label: 'Other aircraft' },
 ];
 
 // Width and length relative to the family icon for closely related variants.

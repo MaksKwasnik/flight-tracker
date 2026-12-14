@@ -39,6 +39,7 @@ class SightingsTest(unittest.TestCase):
         self.assertIsNone(routes.get(saucers[0]["flight"]))
         self.assertNotIn("Military", saucers[0]["categories"])
         ordinary = next(plane for plane in aircraft if plane["model"])
+        self.assertTrue(any(plane["model"] == "A388" for plane in aircraft))
         self.assertTrue(ordinary["departure"])
         self.assertTrue(ordinary["arrival"])
         self.assertIsNotNone(routes.get(ordinary["flight"]))
@@ -63,16 +64,53 @@ class SightingsTest(unittest.TestCase):
                 http.shutdown()
                 thread.join()
 
+    def test_pi_startup_wifi_exit_update_and_map_boundaries_are_configured(self):
+        script = (server.APP / "tracker.js").read_text(encoding="utf-8")
+        self.assertIn("minZoom: 2, maxBounds: worldBounds, maxBoundsViscosity: 1", script)
+        self.assertIn("noWrap: true, bounds: worldBounds", script)
+        self.assertIn("event.key !== 'Escape'", script)
+        self.assertIn("Math.random() < 1 / 16", script)
+        self.assertIn("a380EasterEggs.get(plane.hex)", script)
+        kiosk = (server.APP / "flighttracker-kiosk.sh").read_text(encoding="utf-8")
+        self.assertIn("http://localhost:8765/flighttracker/wifi", kiosk)
+        self.assertIn("wifi_connected", kiosk)
+        timer = (server.APP / "flighttracker-update.timer").read_text(encoding="utf-8")
+        self.assertIn("OnCalendar=Sun *-*-* 00:00:00", timer)
+        self.assertIn("Persistent=true", timer)
+        updater = (server.APP / "flighttracker-update.sh").read_text(encoding="utf-8")
+        self.assertIn("git -C \"$repo\" fetch --quiet origin main", updater)
+        self.assertIn("systemctl --user restart \"$service\"", updater)
+        self.assertIn("flighttracker-kiosk.browser", updater)
+
+    def test_wifi_helpers_parse_networkmanager_terse_output(self):
+        self.assertEqual(server.split_nmcli_row(r"Home\:Up:87:WPA2"), ["Home:Up", "87", "WPA2"])
+        with patch("server.subprocess.run", return_value=type("Result", (), {
+                "stdout": "Guest:22:WPA2\nHome\\:Up:87:WPA2\n:75:WPA2\n"})()):
+            self.assertEqual(server.wifi_networks(), [
+                {"ssid": "Home:Up", "signal": 87, "security": "WPA2"},
+                {"ssid": "Guest", "signal": 22, "security": "WPA2"},
+            ])
+        with patch("server.subprocess.run") as run:
+            server.connect_wifi("Home", "correct-horse")
+            run.assert_called_once_with(["nmcli", "--wait", "35", "device", "wifi", "connect",
+                                         "Home", "password", "correct-horse"],
+                                        capture_output=True, timeout=40, check=True)
+            with self.assertRaises(ValueError):
+                server.connect_wifi("Home", "short")
+            run.assert_called_once()
+
     def test_frontend_routes_serve_all_javascript_modules(self):
         with server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler) as http:
             thread = threading.Thread(target=http.serve_forever, daemon=True)
             thread.start()
             try:
-                for filename, marker in (("tracker.js", "isSunUp"), ("aircraft.js", "aircraftFamilies"),
-                                         ("solar.js", "export function isSunUp")):
-                    with urlopen(f"http://127.0.0.1:{http.server_port}/flighttracker/{filename}") as response:
+                for path, marker in (("tracker.js", "isSunUp"), ("aircraft.js", "aircraftFamilies"),
+                                     ("solar.js", "export function isSunUp"),
+                                     ("wifi", "Connect to Wi-Fi")):
+                    with urlopen(f"http://127.0.0.1:{http.server_port}/flighttracker/{path}") as response:
                         self.assertEqual(response.status, 200)
-                        self.assertIn("javascript", response.headers.get_content_type())
+                        expected_type = "text/html" if path == "wifi" else "javascript"
+                        self.assertIn(expected_type, response.headers.get_content_type())
                         self.assertIn(marker, response.read().decode())
             finally:
                 http.shutdown()

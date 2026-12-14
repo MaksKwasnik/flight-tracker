@@ -1,0 +1,107 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Connect to Wi-Fi · Flight Tracker</title>
+  <style>
+    :root { color-scheme: dark; font: 18px/1.45 system-ui, sans-serif; background: #0b1724; color: #eff5fb; }
+    * { box-sizing: border-box; }
+    body { min-height: 100dvh; margin: 0; display: grid; place-items: center; padding: 20px; }
+    main { width: min(560px, 100%); padding: clamp(22px, 5vw, 42px); border: 1px solid #34485d; border-radius: 20px; background: #142335; box-shadow: 0 18px 70px #0005; }
+    h1 { margin: 0 0 8px; font-size: clamp(25px, 5vw, 34px); }
+    p { color: #bdcbd9; }
+    label { display: block; margin: 18px 0 6px; font-weight: 650; }
+    input, button { width: 100%; min-height: 54px; padding: 12px 14px; border: 1px solid #52677d; border-radius: 10px; font: inherit; }
+    input { color: #eff5fb; background: #0b1724; }
+    button { color: #fff; background: #075e70; cursor: pointer; touch-action: manipulation; }
+    button:focus-visible, input:focus-visible { outline: 3px solid #80d8e8; outline-offset: 2px; }
+    #networks { display: grid; gap: 8px; margin: 12px 0; max-height: 30dvh; overflow: auto; }
+    #networks button { display: flex; align-items: center; justify-content: space-between; text-align: left; background: #20374c; }
+    #networks small { color: #bdcbd9; }
+    #status { min-height: 1.5em; }
+    .hint { font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Connect to Wi-Fi</h1>
+    <p>Choose a network and enter its password. Flight Tracker will open when the Pi connects.</p>
+    <div id="networks" aria-label="Available Wi-Fi networks"><p>Scanning for networks…</p></div>
+    <button id="scan" type="button">Scan again</button>
+    <form id="connect">
+      <label for="ssid">Wi-Fi name</label>
+      <input id="ssid" name="ssid" autocomplete="off" maxlength="32" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password">
+      <p class="hint">Leave the password empty for an open network.</p>
+      <button id="submit" type="submit">Connect</button>
+    </form>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+  <script>
+    const status = document.getElementById('status');
+    const networks = document.getElementById('networks');
+    const ssid = document.getElementById('ssid');
+    async function scan() {
+      networks.replaceChildren(Object.assign(document.createElement('p'), { textContent: 'Scanning for networks…' }));
+      try {
+        const response = await fetch('./api/wifi-networks', { cache: 'no-store' });
+        const result = await response.json();
+        networks.replaceChildren();
+        if (!result.networks.length) {
+          networks.append(Object.assign(document.createElement('p'), { textContent: 'No networks found. Enter the Wi-Fi name manually or scan again.' }));
+          return;
+        }
+        for (const network of result.networks) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          const name = document.createElement('span');
+          name.textContent = network.ssid;
+          const detail = document.createElement('small');
+          detail.textContent = `${network.signal}% · ${network.security}`;
+          button.append(name, detail);
+          button.onclick = () => { ssid.value = network.ssid; document.getElementById('password').focus(); };
+          networks.append(button);
+        }
+        if (result.error) status.textContent = 'Network scan failed. You can still enter a network name below.';
+      } catch {
+        networks.replaceChildren(Object.assign(document.createElement('p'), { textContent: 'Could not scan. Enter a network name below.' }));
+      }
+    }
+    document.getElementById('scan').onclick = scan;
+    document.getElementById('connect').onsubmit = async event => {
+      event.preventDefault();
+      const button = document.getElementById('submit');
+      button.disabled = true;
+      status.textContent = 'Connecting…';
+      try {
+        const response = await fetch('./api/wifi/connect', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ssid: ssid.value, password: document.getElementById('password').value }),
+        });
+        if (!response.ok) throw new Error('Connect failed');
+        document.getElementById('password').value = '';
+        status.textContent = 'Connected. Opening Flight Tracker…';
+        location.replace('/flighttracker/');
+      } catch {
+        status.textContent = 'Could not connect. Check the network name and password, then try again.';
+      } finally { button.disabled = false; }
+    };
+    window.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        fetch('./api/device/exit', { method: 'POST' }).catch(() => {});
+      }
+    }, true);
+    scan();
+    setInterval(async () => {
+      try {
+        const result = await (await fetch('./api/wifi-status', { cache: 'no-store' })).json();
+        if (result.connected) location.replace('/flighttracker/');
+      } catch { /* Keep the Wi-Fi form available while the network changes. */ }
+    }, 2500);
+  </script>
+</body>
+</html>
