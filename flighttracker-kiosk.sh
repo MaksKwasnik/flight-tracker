@@ -11,8 +11,8 @@ wifi_connected() {
 }
 
 while [ ! -e "$stop" ]; do
-    if ! curl -fsS --max-time 3 http://localhost:8765/flighttracker/ >/dev/null; then
-        sleep 3
+    if ! curl -fsS --max-time 1 http://localhost:8765/flighttracker/ >/dev/null; then
+        sleep 1
         continue
     fi
     if wifi_connected; then
@@ -32,7 +32,7 @@ while [ ! -e "$stop" ]; do
     printf '%s\n' "$browser" > "$browser_file"
     # Keep accidental mouse/touch input from closing or leaving the kiosk.
     if command -v unclutter >/dev/null 2>&1; then
-        unclutter -idle 0.3 -root >/dev/null 2>&1 &
+        unclutter -idle 0.05 -root >/dev/null 2>&1 &
         cursor=$!
     elif command -v unclutter-xfixes >/dev/null 2>&1; then
         unclutter-xfixes --timeout 300 >/dev/null 2>&1 &
@@ -46,7 +46,7 @@ while [ ! -e "$stop" ]; do
             kill "$browser" 2>/dev/null || true
             break
         fi
-        sleep 3
+        sleep 1
     done
     wait "$browser" 2>/dev/null || true
     [ -z "$cursor" ] || kill "$cursor" 2>/dev/null || true

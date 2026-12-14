@@ -4,6 +4,7 @@
   --shell: hsl(var(--hue) var(--chroma) 93%); --panel: hsl(var(--hue) var(--chroma) 98%); --input: hsl(var(--hue) var(--chroma) 94%); --text: #142437; --muted: #4e6377; --border: hsl(var(--hue) 25% 74%); --accent: hsl(var(--accent-hue) 75% 25%); }
 :root[data-theme="mono"] { --chroma: 0%; --accent-hue: 214; }
 * { box-sizing: border-box; }
+html, body, button, #flight-deck { -webkit-user-select: none; user-select: none; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--shell); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
 main { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); padding: 10px; height: 100dvh; }
@@ -62,7 +63,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .aircraft-ground { --aircraft-colour: #aeb7c2; }
 .aircraft-ultralight { --aircraft-colour: #009e73; }
 .aircraft-parachute { --aircraft-colour: #0072b2; }
-.flight-deck { position: absolute; z-index: 600; top: 36px; right: 22px; width: clamp(280px, 30vw, 365px); max-height: calc(100% - 116px); overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; touch-action: pan-y pinch-zoom; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); scrollbar-width: thin; scrollbar-color: var(--border) transparent; box-shadow: 0 12px 36px #01081080, inset 0 1px 0 #ffffff0a; }
+.flight-deck { position: absolute; z-index: 600; top: 36px; right: 22px; width: clamp(280px, 30vw, 365px); max-height: calc(100% - 116px); overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; touch-action: pan-y; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); scrollbar-width: thin; scrollbar-color: var(--border) transparent; box-shadow: 0 12px 36px #01081080, inset 0 1px 0 #ffffff0a; }
 #detail { --card-muted: var(--muted); display: grid; align-content: start; gap: 16px; padding: 18px; color: var(--text); background: var(--panel); }
 #detail { touch-action: pan-y pinch-zoom; }
 #focus-pages { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
