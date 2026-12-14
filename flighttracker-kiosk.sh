@@ -22,9 +22,9 @@ while [ ! -e "$stop" ]; do
         url='http://localhost:8765/flighttracker/wifi'
         mode=wifi
     fi
-    chromium --kiosk --ozone-platform=wayland --no-first-run --noerrdialogs --password-store=basic \
+    chromium --kiosk --ozone-platform=wayland --touch-events=enabled --no-first-run --noerrdialogs --password-store=basic \
         --disable-features=TouchpadOverscrollHistoryNavigation \
-        --disable-pinch --overscroll-history-navigation=0 \
+        --overscroll-history-navigation=0 \
         --disable-background-mode --disable-session-crashed-bubble \
         --autoplay-policy=no-user-gesture-required \
         --user-data-dir="$HOME/.config/flighttracker-browser" "$url" &
