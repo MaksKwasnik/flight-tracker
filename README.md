@@ -10,15 +10,13 @@ A Raspberry Pi display that plots aircraft received by a USB ADS-B receiver. The
 
 ## 1. Install Raspberry Pi OS and set up Wi-Fi
 
-Use Raspberry Pi Imager on your computer. Choose **Raspberry Pi OS (64-bit) with desktop**, set a hostname (for example `flighttracker`), create a username and password, enter your Wi-Fi name and password, and enable SSH under Services. Raspberry Pi's [official kiosk guide](https://www.raspberrypi.com/tutorials/how-to-use-a-raspberry-pi-in-kiosk-mode/) recommends a 64-bit desktop image and SSH for remote administration.
+Use Raspberry Pi Imager on your computer. Choose **Raspberry Pi OS (64-bit) with desktop**, set a hostname, create a username and password, and enter your Wi-Fi name and password. Raspberry Pi's [official kiosk guide](https://www.raspberrypi.com/tutorials/how-to-use-a-raspberry-pi-in-kiosk-mode/) recommends Raspberry Pi OS 64-bit Desktop for this kind of Chromium kiosk.
 
-Insert the card, connect the display and receiver, power on, and finish the first-run setup. Ensure **Desktop Auto Login** is enabled, set the Pi's timezone to your region, and turn **Screen Blanking** off in Control Centre → Display (or `sudo raspi-config` → Display Options → Screen Blanking). From Windows PowerShell, connect remotely (replace `cristian` with your chosen username):
+Insert the card, connect the display and receiver, power on, and finish the first-run setup. Ensure **Desktop Auto Login** is enabled, set the Pi's timezone to your region, and turn **Screen Blanking** off in Control Centre → Display (or `sudo raspi-config` → Display Options → Screen Blanking).
 
-```powershell
-ssh cristian@flighttracker.local
-```
+Sign in to Raspberry Pi Connect on the Pi using its taskbar Connect icon, and allow Remote Shell access. From your computer, open [connect.raspberrypi.com](https://connect.raspberrypi.com/), select the Pi under **Devices**, then choose **Connect via → Remote shell**. You can also use **Screen sharing** and open Terminal on the Pi. See the [Raspberry Pi Connect guide](https://www.raspberrypi.com/documentation/services/connect.html) if the device is not listed.
 
-Accept the host key prompt and enter the Pi password. You can also run the following commands in Terminal on the Pi.
+Run the commands below in the Pi Connect remote shell or in Terminal from screen sharing.
 
 ## 2. Install the ADS-B receiver decoder
 
