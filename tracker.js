@@ -341,6 +341,7 @@ function fillDistanceFields(values, system) {
     input.max = convert(max);
     input.step = step ? convert(step) : 'any';
     input.value = convert(Math.min(max, Math.max(min, values[name])));
+    if (name === 'radius') byId('radius-value').value = input.value;
     byId(`${name}-unit`).textContent = distance;
   }
 }
@@ -361,6 +362,7 @@ byId('units').onchange = () => {
 };
 byId('radius-input').oninput = () => {
   const radius = readRadiusInput();
+  byId('radius-value').value = byId('radius-input').value;
   if (radius === null || radius === settings.radius) return;
   settings.radius = radius;
   applySettings({ radius: true, redraw: true });
@@ -779,6 +781,26 @@ function showRoute(route) {
   row.title = preview ? 'Simulated route' : 'Origin → destination';
 }
 
+function routeMatchesAircraft(route, plane) {
+  const airline = route?.airline?.icao?.toUpperCase();
+  const callsign = plane?.flight?.trim().toUpperCase() || '';
+  if (!route?.origin || !route?.destination || !callsign) return false;
+  if (airline && !callsign.startsWith(airline)) return false;
+  const destination = route.destination;
+  const lat = Number(destination.latitude), lon = Number(destination.longitude);
+  const track = Number(plane.track);
+  if (![lat, lon, track, plane.lat, plane.lon].every(Number.isFinite)) return true;
+  const radians = Math.PI / 180;
+  const dLon = (lon - plane.lon) * radians;
+  const y = Math.sin(dLon) * Math.cos(lat * radians);
+  const x = Math.cos(plane.lat * radians) * Math.sin(lat * radians) -
+    Math.sin(plane.lat * radians) * Math.cos(lat * radians) * Math.cos(dLon);
+  const bearing = (Math.atan2(y, x) / radians + 360) % 360;
+  const difference = Math.abs(((bearing - track + 540) % 360) - 180);
+  const distance = map.distance([plane.lat, plane.lon], [lat, lon]) / 1000;
+  return distance < 45 || difference < 100;
+}
+
 function updateRouteProgress() {
   const marker = byId('route-plane');
   const metrics = detailRoute && routeMetrics(detailRoute, detailPlane, (a, b) => map.distance(a, b));
@@ -861,7 +883,7 @@ function updateDetails(plane) {
   else if (family !== 'generic') loadPhoto(false);
   if (callsign) api('route', { callsign }).then(route => {
     if (detailsVersion !== version) return;
-    if (!route) {
+    if (!route || !routeMatchesAircraft(route, plane)) {
       if (family === 'generic') {
         routeAvailability.set(plane.hex, 'na');
         showRoute(null);

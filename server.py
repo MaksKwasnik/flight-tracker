@@ -427,7 +427,8 @@ def coordinates(args):
 
 
 def flight_route(callsign):
-    data = provider(f"https://api.adsbdb.com/v0/callsign/{callsign}", 3600)
+    # Callsign routes are periodically reused; short cache lifetime limits stale matches.
+    data = provider(f"https://api.adsbdb.com/v0/callsign/{callsign}", 180)
     return data.get("response", {}).get("flightroute") if isinstance(data, dict) and isinstance(data.get("response"), dict) else None
 
 

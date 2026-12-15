@@ -91,7 +91,7 @@
     <div>
       <div class="dialog-heading"><h2 id="settings-title">Settings</h2><button id="settings-close" type="button">Close</button></div>
       <label>Units <select id="units"><option value="metric">Metric (km/h, metres)</option><option value="imperial">Imperial (knots, feet)</option></select></label>
-      <label>Focus radius <span><input id="radius-input" type="number" step="any"> <span id="radius-unit"></span></span></label>
+      <label>Focus radius <span class="radius-control"><input id="radius-input" type="range" step="any" aria-label="Focus radius"><output id="radius-value" for="radius-input"></output> <span id="radius-unit"></span></span></label>
       <p id="receiver-range-note" class="muted" hidden></p>
       <label>Map theme <select id="theme"><option value="standard">Standard</option><option value="mono">Monochrome</option></select></label>
       <label>Appearance <select id="appearance"><option value="auto">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
