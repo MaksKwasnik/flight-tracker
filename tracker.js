@@ -325,16 +325,17 @@ window.addEventListener('keydown', event => {
 }, true);
 byId('settings-close').onclick = () => dialog.close();
 const piRadiusMin = 5 * unitSets.imperial.kmPerUnit;
-const piRadiusStep = 2.5 * unitSets.imperial.kmPerUnit;
+const piRadiusStep = 0.5 * unitSets.imperial.kmPerUnit;
 let piRadiusMax = piRadiusMin;
 function piReceiverMode() { return deviceControls && !preview; }
 function radiusFields() {
-  return [['radius', piReceiverMode() ? piRadiusMin : 1,
-    piReceiverMode() ? piRadiusMax : 150, piReceiverMode() ? piRadiusStep : null]];
+  const { kmPerUnit } = units();
+  return [['radius', piReceiverMode() ? piRadiusMin : kmPerUnit,
+    piReceiverMode() ? piRadiusMax : 150 * kmPerUnit, 0.5 * kmPerUnit]];
 }
 function fillDistanceFields(values, system) {
   const { kmPerUnit, distance } = unitSets[system];
-  const convert = km => Number((km / kmPerUnit).toFixed(2));
+  const convert = km => Number((km / kmPerUnit).toFixed(1));
   for (const [name, min, max, step] of radiusFields()) {
     const input = byId(`${name}-input`);
     input.min = convert(min);
