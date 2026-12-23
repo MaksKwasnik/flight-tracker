@@ -39,6 +39,8 @@ head -c 200 /run/readsb/aircraft.json
 
 The file should contain JSON with a current `now` field and an `aircraft` list. If the list is empty, check the antenna, receiver service, and feed before continuing.
 
+The receiver dongle and antenna receive aircraft signals; they do not determine the Pi's location. The map estimates location from the internet connection. In the app's **Settings → Receiver location**, choose **Paisley**, **Automatic**, or **Custom coordinates**. Custom coordinates are saved in that browser. The **Vibrant** map theme is also available in Settings.
+
 ## 3. Install the app and its packages
 
 Run on the Pi:

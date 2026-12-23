@@ -3,6 +3,7 @@
 :root[data-appearance="light"] { color-scheme: light;
   --shell: hsl(var(--hue) var(--chroma) 93%); --panel: hsl(var(--hue) var(--chroma) 98%); --input: hsl(var(--hue) var(--chroma) 94%); --text: #142437; --muted: #4e6377; --border: hsl(var(--hue) 25% 74%); --accent: hsl(var(--accent-hue) 75% 25%); }
 :root[data-theme="mono"] { --chroma: 0%; --accent-hue: 214; }
+:root[data-theme="vibrant"] { --hue: 286; --accent-hue: 328; --chroma: 65%; }
 * { box-sizing: border-box; }
 html, body, button, #flight-deck, dialog { -webkit-user-select: none; user-select: none; }
 [hidden] { display: none !important; }
@@ -23,8 +24,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 #map { height: 100%; background: var(--shell); }
 .leaflet-tile-pane { filter: none; }
 :root[data-theme="mono"] .leaflet-tile-pane { filter: grayscale(1); }
+:root[data-theme="vibrant"] .leaflet-tile-pane { filter: saturate(1.35) contrast(1.06); }
 :root[data-appearance="dark"] .leaflet-tile-pane { filter: brightness(.58) saturate(.82) contrast(1.08); }
 :root[data-appearance="dark"][data-theme="mono"] .leaflet-tile-pane { filter: grayscale(1) brightness(.58) contrast(1.08); }
+:root[data-appearance="dark"][data-theme="vibrant"] .leaflet-tile-pane { filter: brightness(.72) saturate(1.45) contrast(1.1); }
 @media (prefers-reduced-motion: no-preference) {
   .leaflet-tile-pane { transition: filter 3s ease-in-out; }
   body, #detail, .route, .instrument, .map-clock, .flight-deck, dialog, button { transition: background-color 3s ease, border-color 3s ease, color 3s ease; }
@@ -145,7 +148,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 :root[data-appearance="light"] .distance[data-nearby="true"] { background: #f9edda; color: #70430b; border-color: #cfaa72; }
 :root[data-appearance="light"] .aircraft-media { border-color: #b8c9d9; }
 :root[data-appearance="light"] #photo { color: #074f60; }
-dialog { width: min(560px, calc(100% - 22px)); max-height: calc(100% - 20px); overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; touch-action: none; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 18px; box-shadow: 0 16px 60px #0005; }
+dialog { width: min(560px, calc(100% - 22px)); max-height: calc(100dvh - 20px); overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; touch-action: pan-y; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 18px; box-shadow: 0 16px 60px #0005; }
 #options { width: min(320px, calc(100% - 24px)); }
 dialog::backdrop { background: #03101bb3; }
 #settings::backdrop { background: #03101b26; }
@@ -192,6 +195,10 @@ dialog::backdrop { background: #03101bb3; }
 }
 
 #settings #latitude, #settings #longitude { width: 140px; }
+#settings #custom-location-fields { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 8px; }
+#settings #custom-location-fields[hidden] { display: none; }
+#settings #custom-location-fields input { flex: 1 1 110px; min-width: 0; width: auto; }
+#settings #custom-location-fields button { flex: 1 0 100%; }
 .aircraft-marker.is-selected .aircraft-icon { stroke: #071c30; stroke-width: 3; filter: drop-shadow(0 1px 2px #001827aa); }
 #settings .dialog-heading { position: sticky; top: -18px; z-index: 2; margin: -1px -1px 0; padding-top: 6px; background: var(--panel); }
 dialog { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }

@@ -24,6 +24,16 @@ try {
   }
 } catch { /* Look up the location from the server. */ }
 let location = lastLocation ?? { name: 'Finding location…', point: [0, 0], zone: 'UTC' };
+let locationMode = localStorage.getItem('flighttracker.locationMode') || 'auto';
+if (!['auto', 'paisley', 'custom'].includes(locationMode)) locationMode = 'auto';
+const PAISLEY = { lat: 55.8467, lon: -4.4239, name: 'Paisley', timezone: 'Europe/London' };
+function setLocation(value) {
+  location = { name: value.name, point: [value.lat, value.lon], zone: value.timezone || 'Europe/London' };
+  localStorage.setItem('flighttracker.location', JSON.stringify({ lat: value.lat, lon: value.lon, name: location.name, timezone: location.zone }));
+  byId('location').textContent = location.name;
+  map.setView(location.point, Math.max(map.getZoom(), 10));
+  previousAlerts = undefined; showRadius(true); render(); showClock(); showWeather();
+}
 let live = [];
 let preview = false;
 let selected = null;
@@ -60,7 +70,12 @@ sweepPane.style.pointerEvents = 'none';
 const sweep = L.DomUtil.create('div', 'radar-sweep', sweepPane);
 sweep.setAttribute('aria-hidden', 'true');
 sweep.hidden = true;
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+const tileUrls = {
+  standard: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+  vibrant: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  mono: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+};
+let baseLayer = L.tileLayer(tileUrls[settings.theme], {
   noWrap: true, bounds: worldBounds,
 }).addTo(map);
 const radiusLayer = L.layerGroup().addTo(map);
@@ -116,14 +131,14 @@ for (const { family, label, plane } of legendEntries) {
 }
 
 async function useAutomaticLocation() {
+  if (locationMode === 'paisley') { setLocation(PAISLEY); return; }
+  if (locationMode === 'custom') return;
   try {
     const found = await api('location');
     if (!found || !Number.isFinite(found.lat) || !Number.isFinite(found.lon)) throw new Error('Location lookup unavailable');
     const next = { name: found.name || 'Detected location', point: [found.lat, found.lon], zone: found.timezone || 'UTC' };
     const changed = location.point.some((value, index) => Math.abs(value - next.point[index]) > 0.01);
-    location = next;
-    localStorage.setItem('flighttracker.location', JSON.stringify({ lat: found.lat, lon: found.lon, name: next.name, timezone: next.zone }));
-    byId('location').textContent = location.name;
+    setLocation({ lat: found.lat, lon: found.lon, name: next.name, timezone: next.zone });
     if (changed) { focusAircraft = []; selected = null; showRadius(true); render(); }
     showClock();
     showWeather();
@@ -370,7 +385,23 @@ byId('radius-input').oninput = () => {
 };
 byId('theme').onchange = () => {
   settings.theme = byId('theme').value;
+  baseLayer.remove();
+  baseLayer = L.tileLayer(tileUrls[settings.theme], { noWrap: true, bounds: worldBounds }).addTo(map);
   applySettings();
+};
+byId('location-choice').onchange = () => {
+  locationMode = byId('location-choice').value;
+  byId('custom-location-fields').hidden = locationMode !== 'custom';
+  localStorage.setItem('flighttracker.locationMode', locationMode);
+  if (locationMode === 'paisley') setLocation(PAISLEY);
+  else if (locationMode === 'auto') useAutomaticLocation();
+  else { byId('latitude').value = location.point[0]; byId('longitude').value = location.point[1]; }
+};
+byId('save-location').onclick = () => {
+  const latInput = byId('latitude'), lonInput = byId('longitude');
+  const lat = Number(latInput.value), lon = Number(lonInput.value);
+  if (!latInput.value || !lonInput.value || !latInput.reportValidity() || !lonInput.reportValidity() || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+  setLocation({ lat, lon, name: 'Custom location', timezone: 'Europe/London' });
 };
 byId('appearance').onchange = () => {
   settings.appearance = byId('appearance').value;
@@ -396,6 +427,8 @@ byId('settings-button').onclick = async () => {
   byId('units').value = settings.units;
   fillDistanceFields(settings, settings.units);
   byId('theme').value = settings.theme;
+  byId('location-choice').value = locationMode;
+  byId('custom-location-fields').hidden = locationMode !== 'custom';
   byId('appearance').value = settings.appearance;
   byId('show-trails').checked = settings.trails;
   dialog.showModal();

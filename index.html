@@ -93,7 +93,9 @@
       <label>Units <select id="units"><option value="metric">Metric (km/h, metres)</option><option value="imperial">Imperial (knots, feet)</option></select></label>
       <label>Focus radius <span class="radius-control"><input id="radius-input" type="range" step="any" aria-label="Focus radius"><output id="radius-value" for="radius-input"></output> <span id="radius-unit"></span></span></label>
       <p id="receiver-range-note" class="muted" hidden></p>
-      <label>Map theme <select id="theme"><option value="standard">Standard</option><option value="mono">Monochrome</option></select></label>
+      <label>Receiver location <select id="location-choice"><option value="auto">Automatic (internet estimate)</option><option value="paisley">Paisley</option><option value="custom">Custom coordinates…</option></select></label>
+      <label id="custom-location-fields" hidden>Latitude <input id="latitude" type="number" min="-90" max="90" step="any" inputmode="decimal"> Longitude <input id="longitude" type="number" min="-180" max="180" step="any" inputmode="decimal"><button id="save-location" type="button">Set location</button></label>
+      <label>Map theme <select id="theme"><option value="standard">Standard</option><option value="vibrant">Vibrant</option><option value="mono">Monochrome</option></select></label>
       <label>Appearance <select id="appearance"><option value="auto">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <label><input id="show-trails" type="checkbox"> Flight trails</label>
       <button id="aircraft-legend-button" type="button" aria-haspopup="dialog">Aircraft legend</button>
